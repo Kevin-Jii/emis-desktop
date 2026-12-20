@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"emis-desktop/internal/api"
+	"emis-desktop/internal/icons"
 	"emis-desktop/internal/loading"
 	"github.com/egoist/mygo/ui"
 )
@@ -374,7 +375,7 @@ func (a *app) projectMenuDeleteDialog(c *ui.Context) {
 
 func (a *app) adminMigrationPlaceholder(c *ui.Context) {
 	ui.Column(c).Grow(1).FillWidth().Center().Gap(10).Border(1, portalLine).Radius(8).Children(func() {
-		ui.Text(c, nativePageIcon(a.activeMenu.Path)).FontSize(34)
+		ui.Icon(c, icons.ForMenu(a.activeMenu.Path, a.activeMenu.Icon)).Size(34, 34)
 		ui.Text(c, a.activeMenu.Name+"正在迁移为原生页面").FontSize(18).Bold()
 		ui.Text(c, "此入口已不再打开浏览器；列表、表单与权限交互将在这里完成。").FontSize(12).TextColor(portalMuted)
 	})
@@ -2155,12 +2156,12 @@ func (a *app) platformSidebar(c *ui.Context) {
 	ui.Column(c).Width(232).FillHeight().Background(portalSidebar).BorderWidth(0, 1, 0, 0).BorderColor(portalLine).Children(func() {
 		ui.Scroll(c).Grow(1).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().Padding(16, 12).Gap(2).Children(func() {
-				a.sidebarItem(c, "admin-menu-workbench", "工作台", iconHome, false, func() {
+				a.sidebarItem(c, "admin-menu-workbench", "工作台", icons.Must(icons.LayoutDashboard), false, func() {
 					a.closePlatformMenu()
 				})
 				for _, item := range primary {
 					menu := item
-					a.sidebarItem(c, fmt.Sprintf("admin-menu-%d", menu.ID), menu.Name, menuIcon(menu.Path), menu.ID == a.activeMenu.ID, func() {
+					a.sidebarItem(c, fmt.Sprintf("admin-menu-%d", menu.ID), menu.Name, icons.ForMenu(menu.Path, menu.Icon), menu.ID == a.activeMenu.ID, func() {
 						a.openPlatformMenu(menu)
 					})
 				}
@@ -2169,7 +2170,7 @@ func (a *app) platformSidebar(c *ui.Context) {
 					ui.Text(c, "系统设置").FontSize(12).TextColor(portalMuted).Padding(8, 12)
 					for _, item := range settings {
 						menu := item
-						a.sidebarItem(c, fmt.Sprintf("admin-menu-%d", menu.ID), menu.Name, menuIcon(menu.Path), menu.ID == a.activeMenu.ID, func() {
+						a.sidebarItem(c, fmt.Sprintf("admin-menu-%d", menu.ID), menu.Name, icons.ForMenu(menu.Path, menu.Icon), menu.ID == a.activeMenu.ID, func() {
 							a.openPlatformMenu(menu)
 						})
 					}
@@ -2227,12 +2228,4 @@ func nativePageDescription(path string) string {
 		return value
 	}
 	return "管理身份平台资源与权限边界"
-}
-
-func nativePageIcon(path string) string {
-	icons := map[string]string{"/campuses": "🏥", "/projects": "▦", "/project-menus": "☷", "/users": "♙", "/roles": "◇", "/departments": "⌘", "/dictionaries": "▤", "/knowledge-base": "▣", "/surgery-dictionary": "✚", "/disease-dictionary": "♡", "/medications": "◉", "/files": "▱", "/configs": "⚙", "/logs": "≡"}
-	if value := icons[path]; value != "" {
-		return value
-	}
-	return "◆"
 }

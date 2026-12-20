@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"emis-desktop/internal/api"
+	"emis-desktop/internal/icons"
 	"emis-desktop/internal/loading"
 	"emis-desktop/internal/visual"
 
@@ -149,10 +150,10 @@ func (a *app) sliderView(c *ui.Context) {
 		progress = trackWidth
 	}
 	trackColor, progressColor, thumbColor := loginSoft, ui.Hex("#d7e6fb"), ui.Hex("#3068e8")
-	label, labelColor, icon := "按住滑块，向右拖动", loginMuted, iconSliderChevrons
+	label, labelColor, icon := "按住滑块，向右拖动", loginMuted, icons.Must(icons.ChevronsRight)
 	if a.verified {
 		trackColor, progressColor, thumbColor = ui.Hex("#e8f6ee"), ui.Hex("#d4efdf"), ui.Hex("#2f9e64")
-		label, labelColor, icon = "验证通过", ui.Hex("#1f7a4d"), iconSliderCheck
+		label, labelColor, icon = "验证通过", ui.Hex("#1f7a4d"), icons.Must(icons.Check)
 		a.slider.X = maxX
 		progress = trackWidth
 	}
@@ -245,7 +246,10 @@ func (a *app) notificationCenter(c *ui.Context) {
 	if a.notificationPage.UnreadTotal > 0 {
 		label = fmt.Sprintf("消息中心，%d 条未读", a.notificationPage.UnreadTotal)
 	}
-	bell := ui.Button(c.Key("notification-button"), "🔔").Label(label).Size(36, 36)
+	bell := ui.Button(c.Key("notification-button"), "").Label(label).Size(36, 36)
+	bell.Children(func() {
+		ui.Icon(c, icons.Must(icons.Bell)).Size(17, 17)
+	})
 	if bell.Clicked() {
 		a.toggleNotifications()
 	}

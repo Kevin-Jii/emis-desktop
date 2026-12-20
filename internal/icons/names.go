@@ -1,0 +1,28 @@
+package icons
+
+// Name 是 Lucide 图标的 kebab-case 名称。
+type Name string
+
+const (
+	LayoutDashboard   Name = "layout-dashboard"
+	LayoutGrid        Name = "layout-grid"
+	Building2         Name = "building-2"
+	ClipboardList     Name = "clipboard-list"
+	ListTree          Name = "list-tree"
+	Users             Name = "users"
+	ShieldCheck       Name = "shield-check"
+	Network           Name = "network"
+	BookOpen          Name = "book-open"
+	LibraryBig        Name = "library-big"
+	Stethoscope       Name = "stethoscope"
+	BookHeart         Name = "book-heart"
+	PillBottle        Name = "pill-bottle"
+	FolderOpen        Name = "folder-open"
+	SlidersHorizontal Name = "sliders-horizontal"
+	ScrollText        Name = "scroll-text"
+	Sun               Name = "sun"
+	Moon              Name = "moon"
+	Bell              Name = "bell"
+	ChevronsRight     Name = "chevrons-right"
+	Check             Name = "check"
+)

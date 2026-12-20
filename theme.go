@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"emis-desktop/internal/icons"
 	"emis-desktop/internal/loading"
 	"emis-desktop/internal/overlay"
 
@@ -170,8 +171,8 @@ func newEmisLoginTheme() *ui.Theme {
 
 func (a *app) themeToggle(c *ui.Context) {
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		a.themeModeButton(c, "浅色", themeLight, iconSun)
-		a.themeModeButton(c, "深色", themeDark, iconMoon)
+		a.themeModeButton(c, "浅色", themeLight, icons.Must(icons.Sun))
+		a.themeModeButton(c, "深色", themeDark, icons.Must(icons.Moon))
 	})
 }
 
