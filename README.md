@@ -6,19 +6,19 @@ EMIS 统一身份平台的原生桌面客户端。使用 MyGo 绘制窗口和控
 
 ## 技术栈
 
-| 用途 | 技术 | 版本 / 说明 |
-| --- | --- | --- |
-| 语言与工具链 | Go | `go.mod` 声明 `1.27.4`，Go 会按该版本自动下载工具链 |
-| 桌面 UI | [MyGo](https://github.com/egoist/mygo) | `v0.9.0`，纯原生 UI，无 WebView |
-| MyGo 调用方式 | `go tool mygo` | 作为 Go tool 依赖写入 `go.mod`，不必全局安装 |
-| 窗口与控件 | `github.com/egoist/mygo`、`github.com/egoist/mygo/ui` | 登录、工作台、管理页、对话框和加载态 |
-| 平台通信 | Go 标准库 `net/http` | JSON REST，Bearer Token |
-| 实时通知 | Server-Sent Events | `GET /api/v1/notifications/stream` |
-| 本地偏好 | JSON 文件 | 只记住工号和浅色/深色主题，不保存密码 |
-| 登录令牌 | MyGo Secrets | macOS Keychain、Windows Credential Manager、Linux Secret Service |
-| 品牌资源 | `go:embed` | `resources/emis-logo.png`、`resources/icon.png` |
-| 测试 | Go `testing` + MyGo Tester | 单元测试、交互测试、截图基线 |
-| 打包 | `mygo build` | macOS `.app`/`.dmg`，Windows `.exe`，Linux 二进制、`tar.gz`、`deb`、`rpm`、`PKGBUILD` |
+![Go](https://img.shields.io/badge/Go-1.27.4-00ADD8?logo=go&logoColor=white)
+![MyGo](https://img.shields.io/badge/MyGo-v0.9.0-111111)
+![Native UI](https://img.shields.io/badge/Native%20UI-No%20WebView-1565C0)
+![go tool mygo](https://img.shields.io/badge/go%20tool%20mygo-CLI-00ADD8?logo=go&logoColor=white)
+![net/http](https://img.shields.io/badge/net%2Fhttp-REST-00ADD8?logo=go&logoColor=white)
+![SSE](https://img.shields.io/badge/SSE-Notifications-FF6F00)
+![JSON](https://img.shields.io/badge/JSON-Preferences-000000?logo=json&logoColor=white)
+![Secrets](https://img.shields.io/badge/Secrets-Keychain%20%7C%20Credential%20Manager%20%7C%20Secret%20Service-2E7D32)
+![go:embed](https://img.shields.io/badge/go%3Aembed-Resources-00ADD8?logo=go&logoColor=white)
+![testing](https://img.shields.io/badge/testing-MyGo%20Tester-2E7D32)
+![mygo build](https://img.shields.io/badge/mygo%20build-macOS%20%7C%20Windows%20%7C%20Linux-2088FF)
+
+Go 工具链按 `go.mod` 的 `1.27.4` 自动下载。界面由 [MyGo](https://github.com/egoist/mygo) `v0.9.0` 绘制，通过 `go tool mygo` 调用，不必全局安装。客户端用标准库 `net/http` 访问平台 JSON API，通知走 `GET /api/v1/notifications/stream`。本地只记住工号和浅色/深色主题；登录令牌写入系统安全存储。品牌图用 `go:embed` 打进二进制。测试覆盖单元、交互和截图基线；打包产物为 macOS `.app`/`.dmg`、Windows `.exe`，以及 Linux 二进制、`tar.gz`、`deb`、`rpm`、`PKGBUILD`。
 
 运行时还间接依赖 MyGo 自带的图形、字体和打包库，例如 `purego`、`go-text/typesetting`。这些版本以 `go.mod` / `go.sum` 为准。
 
