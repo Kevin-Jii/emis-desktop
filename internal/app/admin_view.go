@@ -53,6 +53,8 @@ func (a *App) platformAdminView(c *ui.Context) {
 					a.knowledgeBaseAdminView(c)
 				} else if a.activeMenu.Path == "/files" {
 					a.platformFilesAdminView(c)
+				} else if a.activeMenu.Path == "/dictionaries" {
+					a.dictionariesAdminView(c)
 				} else if resource := adminResourceForPath(a.activeMenu.Path); resource != "" {
 					a.adminResourceView(c, resource)
 				} else {
@@ -72,22 +74,13 @@ func (a *App) adminMigrationPlaceholder(c *ui.Context) {
 }
 
 func (a *App) adminResourceView(c *ui.Context, resource string) {
-	if resource == "dictionaries" && a.dictionaryResource == "dictionary-items" {
-		resource = "dictionary-items"
-	}
 	permission := a.adminResources[resource]
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		if resource == "dictionary-items" && ui.Button(c, "返回字典类型").Clicked() {
-			a.closeDictionaryItems()
-		}
 		ui.TextInput(c.Key("admin-search"), &a.adminSearch).Placeholder("搜索当前列表").Width(300)
 		if ui.Button(c, "刷新").Disabled(a.adminLoading).Clicked() {
 			a.loadAdminResource(resource)
 		}
 		ui.Text(c, fmt.Sprintf("共 %d 条", a.adminTotal)).FontSize(11).TextColor(portalMuted)
-		if resource == "dictionary-items" {
-			ui.Text(c, "字典类型："+a.dictionarySelectedType).FontSize(11).TextColor(portalCyan)
-		}
 		ui.Spacer(c)
 		switch {
 		case resource == "configs" && permission.Permissions.Create:
@@ -98,19 +91,10 @@ func (a *App) adminResourceView(c *ui.Context, resource string) {
 			if ui.PrimaryButton(c, "新增院区").Clicked() {
 				a.openCampusForm(nil)
 			}
-		case resource == "dictionaries" && permission.Permissions.Create:
-			if ui.PrimaryButton(c, "新增字典").Clicked() {
-				a.openDictionaryForm(resource, nil)
-			}
-		case resource == "dictionary-items" && permission.Permissions.Create:
-			if ui.PrimaryButton(c, "新增字典数据").Clicked() {
-				a.openDictionaryForm(resource, nil)
-			}
 		}
 	})
 	a.configDialog(c)
 	a.campusDialog(c)
-	a.dictionaryDialog(c)
 	a.deleteConfirmDialog(c)
 	if a.adminLoading {
 		loading.Inline(c, "正在加载管理数据…")
@@ -120,11 +104,7 @@ func (a *App) adminResourceView(c *ui.Context, resource string) {
 		ui.Text(c, a.adminError).TextColor(loginDanger)
 		return
 	}
-	rows := a.adminRows
-	if resource == "dictionary-items" && a.dictionarySelectedType != "" {
-		rows = filterDictionaryType(rows, a.dictionarySelectedType)
-	}
-	rows = filterAdminRows(rows, a.adminSearch)
+	rows := filterAdminRows(a.adminRows, a.adminSearch)
 	if len(rows) == 0 {
 		ui.Column(c).Grow(1).Center().Gap(6).Children(func() {
 			ui.Text(c, "暂无数据").FontSize(18).Bold()
@@ -140,22 +120,10 @@ func (a *App) adminResourceView(c *ui.Context, resource string) {
 		a.configRows(c, pageRows, permission)
 	case "campuses":
 		a.campusRows(c, pageRows, permission)
-	case "dictionaries", "dictionary-items":
-		a.dictionaryRows(c, resource, pageRows, permission)
 	default:
 		a.genericAdminRows(c, pageRows)
 	}
 	a.adminPagination(c, pages)
-}
-
-func filterDictionaryType(rows []map[string]any, dictType string) []map[string]any {
-	result := make([]map[string]any, 0, len(rows))
-	for _, row := range rows {
-		if adminString(row["dict_type"]) == dictType {
-			result = append(result, row)
-		}
-	}
-	return result
 }
 
 func paginateAdminRows[T any](rows []T, page, size int) ([]T, int) {
@@ -275,45 +243,6 @@ func (a *App) campusRows(c *ui.Context, rows []map[string]any, permission api.Ad
 	})
 }
 
-func (a *App) dictionaryRows(c *ui.Context, resource string, rows []map[string]any, permission api.AdminResource) {
-	adminTable(c, resource+"-table", func() {
-		if resource == "dictionaries" {
-			a.adminRow(c, []string{"字典名称", "字典类型", "状态", "说明", "操作"}, true)
-		} else {
-			a.adminRow(c, []string{"排序", "标签", "值", "状态", "操作"}, true)
-		}
-		for _, row := range rows {
-			value := row
-			styledTableRow(ui.Row(c).FillWidth().Padding(10, 12).Gap(12), false).Children(func() {
-				id, label := adminInt64(value["dict_id"]), adminString(value["dict_name"])
-				if resource == "dictionaries" {
-					ui.Text(c, label).Width(180).SingleLine()
-					ui.Text(c, adminString(value["dict_type"])).Width(180).SingleLine()
-					ui.Text(c, dictionaryStatusLabel(value["status"])).Width(180)
-					ui.Text(c, adminString(value["remark"])).Width(180).SingleLine()
-				} else {
-					id, label = adminInt64(value["dict_code"]), adminString(value["dict_label"])
-					ui.Text(c, adminString(value["dict_sort"])).Width(180).SingleLine()
-					ui.Text(c, label).Width(180).SingleLine()
-					ui.Text(c, adminString(value["dict_value"])).Width(180).SingleLine()
-					ui.Text(c, dictionaryStatusLabel(value["status"])).Width(180)
-				}
-				ui.Row(c).Width(230).Gap(6).Children(func() {
-					if resource == "dictionaries" && a.adminResources["dictionary-items"].Permissions.Read && ui.Button(c.Key(fmt.Sprintf("dictionary-items-%d", id)), "维护字典数据").Clicked() {
-						a.openDictionaryItems(adminString(value["dict_type"]))
-					}
-					if permission.Permissions.Update && ui.Button(c.Key(fmt.Sprintf("dictionary-edit-%s-%d", resource, id)), "编辑").Clicked() {
-						a.openDictionaryForm(resource, value)
-					}
-					if permission.Permissions.Delete && ui.Button(c.Key(fmt.Sprintf("dictionary-delete-%s-%d", resource, id)), "删除").Clicked() {
-						a.requestDelete(resource, id, label)
-					}
-				})
-			})
-		}
-	})
-}
-
 func (a *App) genericAdminRows(c *ui.Context, rows []map[string]any) {
 	ui.Column(c).Grow(1).FillWidth().Gap(6).Children(func() {
 		for _, row := range rows {
@@ -425,28 +354,46 @@ func (a *App) medicationDialog(c *ui.Context) {
 			}
 			ui.Text(c, title).FontSize(20).Bold()
 			ui.Text(c, "所属项目："+a.projectLabel(a.medicationProjectID)).FontSize(11).TextColor(portalCyan)
-			ui.Row(c).Gap(12).Children(func() {
-				ui.TextInput(c.Key("medication-code"), &a.medicationCode).Label("药品编码").Placeholder("请输入院内药品编码").Grow(1)
-				ui.TextInput(c.Key("medication-name"), &a.medicationName).Label("药品名称").Grow(1)
+			ui.Scroll(c.Key("medication-form-scroll")).MaxHeight(560).FillWidth().Children(func() {
+				ui.Form(c, func() {
+					ui.Field(c, "药品编码", func() {
+						ui.TextInput(c.Key("medication-code"), &a.medicationCode).Placeholder("编辑药品时不可修改编码").Disabled(a.adminEditingID > 0).FillWidth()
+					})
+					ui.Field(c, "药品名称", func() {
+						ui.TextInput(c.Key("medication-name"), &a.medicationName).FillWidth()
+					})
+					ui.Field(c, "通用名", func() {
+						ui.TextInput(c.Key("medication-generic"), &a.medicationGenericName).FillWidth()
+					})
+					ui.Field(c, "拼音码", func() {
+						ui.TextInput(c.Key("medication-pinyin"), &a.medicationPinyin).FillWidth()
+					})
+					ui.Field(c, "规格", func() {
+						ui.TextInput(c.Key("medication-spec"), &a.medicationSpecification).FillWidth()
+					})
+					ui.Field(c, "剂型", func() {
+						ui.TextInput(c.Key("medication-form"), &a.medicationDosageForm).FillWidth()
+					})
+					ui.Field(c, "单位", func() {
+						ui.TextInput(c.Key("medication-unit"), &a.medicationUnit).FillWidth()
+					})
+					ui.Field(c, "生产厂家", func() {
+						ui.TextInput(c.Key("medication-manufacturer"), &a.medicationManufacturer).FillWidth()
+					})
+					ui.Field(c, "批准文号", func() {
+						ui.TextInput(c.Key("medication-approval"), &a.medicationApprovalNumber).FillWidth()
+					})
+					ui.Field(c, "药品类别", func() {
+						ui.TextInput(c.Key("medication-category"), &a.medicationCategory).FillWidth()
+					})
+					ui.Field(c, "状态", func() {
+						ui.Select(c.Key("medication-status"), &a.medicationStatus, []string{"正常", "停用"}).FillWidth()
+					})
+					ui.Field(c, "备注", func() {
+						ui.TextInput(c.Key("medication-remark"), &a.medicationRemark).FillWidth()
+					})
+				})
 			})
-			ui.Row(c).Gap(12).Children(func() {
-				ui.TextInput(c.Key("medication-generic"), &a.medicationGenericName).Label("通用名").Grow(1)
-				ui.TextInput(c.Key("medication-pinyin"), &a.medicationPinyin).Label("拼音码").Grow(1)
-			})
-			ui.Row(c).Gap(12).Children(func() {
-				ui.TextInput(c.Key("medication-spec"), &a.medicationSpecification).Label("规格").Grow(1)
-				ui.TextInput(c.Key("medication-form"), &a.medicationDosageForm).Label("剂型").Grow(1)
-				ui.TextInput(c.Key("medication-unit"), &a.medicationUnit).Label("单位").Grow(1)
-			})
-			ui.Row(c).Gap(12).Children(func() {
-				ui.TextInput(c.Key("medication-manufacturer"), &a.medicationManufacturer).Label("生产厂家").Grow(1)
-				ui.TextInput(c.Key("medication-approval"), &a.medicationApprovalNumber).Label("批准文号").Grow(1)
-			})
-			ui.Row(c).Gap(12).Children(func() {
-				ui.TextInput(c.Key("medication-category"), &a.medicationCategory).Label("药品类别").Grow(1)
-				ui.Select(c.Key("medication-status"), &a.medicationStatus, []string{"正常", "停用"}).Label("状态").Width(140)
-			})
-			ui.TextInput(c.Key("medication-remark"), &a.medicationRemark).Label("备注").FillWidth()
 			if a.adminError != "" {
 				ui.Text(c, a.adminError).TextColor(loginDanger)
 			}

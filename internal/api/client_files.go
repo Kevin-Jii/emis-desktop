@@ -46,9 +46,35 @@ func (c *Client) CreatePlatformFileIntent(ctx context.Context, token string, pro
 	return result.Data, err
 }
 
-// UploadPlatformFileContent 使用上传令牌写入文件内容。token 通过请求头传递，不得写入日志。
-func (c *Client) UploadPlatformFileContent(ctx context.Context, token, uploadToken string, projectID, fileID int64, body io.Reader, size int64) (PlatformFile, error) {
+// UploadProgress 是上传进度回调：sent 为已发送字节，total 为总字节。
+// 回调在请求 goroutine 中调用，调用方需自行切回 UI 线程。
+type UploadProgress func(sent, total int64)
+
+type progressReader struct {
+	reader   io.Reader
+	total    int64
+	sent     int64
+	progress UploadProgress
+}
+
+func (r *progressReader) Read(p []byte) (int, error) {
+	n, err := r.reader.Read(p)
+	if n > 0 {
+		r.sent += int64(n)
+		if r.progress != nil {
+			r.progress(r.sent, r.total)
+		}
+	}
+	return n, err
+}
+
+// UploadPlatformFileContent 使用上传令牌写入文件内容，progress 可为 nil。
+// token 通过请求头传递，不得写入日志。
+func (c *Client) UploadPlatformFileContent(ctx context.Context, token, uploadToken string, projectID, fileID int64, body io.Reader, size int64, progress UploadProgress) (PlatformFile, error) {
 	var result platformFileDataEnvelope[PlatformFile]
+	if progress != nil && body != nil {
+		body = &progressReader{reader: body, total: size, progress: progress}
+	}
 	err := c.requestPlatformFileBody(ctx, http.MethodPut, fmt.Sprintf("api/v1/projects/%d/files/%d/content", projectID, fileID), token, uploadToken, "application/octet-stream", body, size, nil, &result)
 	return result.Data, err
 }

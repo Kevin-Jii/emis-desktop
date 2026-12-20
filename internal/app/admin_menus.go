@@ -20,7 +20,14 @@ func (a *App) openPlatformMenu(menu api.PortalMenu) {
 	a.adminLoading = false
 	a.errorMessage, a.adminSearch, a.adminError, a.adminPage = "", "", "", 0
 	if menu.Path == "/dictionaries" {
-		a.dictionaryResource, a.dictionarySelectedType = "dictionaries", ""
+		a.dictionaryResource = "dictionaries"
+		a.dictionaryFormOpen, a.deleteConfirmOpen = false, false
+		a.dictionarySearch, a.dictionaryItemSearch = "", ""
+		a.dictionaryPage, a.dictionaryItemPage = 0, 0
+		a.dictionarySelectedID, a.dictionarySelectedName, a.dictionarySelectedType = 0, "", ""
+		a.dictionaryRows, a.dictionaryItems, a.dictionaryTotal = nil, nil, 0
+		a.loadDictionariesAdmin()
+		return
 	}
 	if menu.Path == "/projects" {
 		a.loadProjectsAdmin()
@@ -233,6 +240,7 @@ func (a *App) submitProjectMenu() {
 				return
 			}
 			a.menuFormOpen = false
+			a.messageSuccess("菜单保存成功")
 			a.loadProjectMenusAdmin()
 		})
 	})
@@ -263,6 +271,7 @@ func (a *App) confirmProjectMenuDelete() {
 				return
 			}
 			a.menuDeleteOpen, a.menuDeleteID = false, 0
+			a.messageSuccess("菜单删除成功")
 			a.loadProjectMenusAdmin()
 		})
 	})

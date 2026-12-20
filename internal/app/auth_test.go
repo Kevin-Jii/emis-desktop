@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,7 +15,7 @@ func TestLoginViewValidationAndPasswordVisibility(t *testing.T) {
 	a.async = func(fn func()) { fn() }
 	a.showLogin("")
 	tt := ui.NewTester(a.View, 1280, 800)
-	if !tt.HasText("登录认证平台") || !tt.HasText("一处身份，") || !tt.HasText("记住账号") {
+	if !tt.HasText("登录认证平台") || !tt.HasText("一处身份，") || !tt.HasText("记住账号密码") {
 		t.Fatalf("登录关键文本缺失: %q", tt.Texts())
 	}
 	if err := tt.Click("登录平台"); err != nil {
@@ -248,8 +249,9 @@ func TestAccountProfileAndPasswordFlows(t *testing.T) {
 	}
 	a.confirmPassword = "new-password"
 	a.submitPassword()
-	if a.passwordOpen || service.passwordCalls != 1 || a.currentPassword != "" || a.accountMessage != "密码已修改，其他登录会话已退出" {
-		t.Fatalf("密码更新错误: calls=%d message=%q", service.passwordCalls, a.accountMessage)
+	items := a.messages.Items(a.clock())
+	if a.passwordOpen || service.passwordCalls != 1 || a.currentPassword != "" || len(items) != 2 || items[1].Text != "密码已修改，其他登录会话已退出" {
+		t.Fatalf("密码更新错误: calls=%d messages=%#v", service.passwordCalls, items)
 	}
 }
 
@@ -292,5 +294,98 @@ func TestLoginRejectsUnavailableCredentialStore(t *testing.T) {
 	eventually(t, func() bool { return !a.pending })
 	if a.errorMessage != "系统安全凭据存储不可用，无法安全保存登录状态" {
 		t.Fatalf("安全存储错误不正确: %q", a.errorMessage)
+	}
+}
+
+func TestRememberCredentialsSavedFilledAndCleared(t *testing.T) {
+	service := &fakeAPI{
+		login:    api.LoginData{AccessToken: "token", User: api.User{ID: 1, EmployeeNo: "A001"}},
+		projects: []api.Project{{ID: 2, Name: "急诊系统", Enabled: true}},
+	}
+	secrets, prefs := &memorySecrets{}, &memoryPrefs{}
+	a := New(service, secrets, prefs)
+	a.async = func(fn func()) { fn() }
+	a.showLogin("")
+	a.username, a.password, a.remember, a.verified = "A001", "secret", true, true
+	a.apiURL = "https://example.com:18921/"
+	a.submitLogin()
+	eventually(t, func() bool { return a.screen == screenWorkbench })
+	saved, err := secrets.Get(rememberedCredentialsKey)
+	if err != nil || !strings.Contains(string(saved), `"username":"A001"`) || !strings.Contains(string(saved), `"password":"secret"`) || !strings.Contains(string(saved), `"apiUrl":"https://example.com:18921"`) {
+		t.Fatalf("记住账号密码未存安全存储: %s %v", saved, err)
+	}
+	// 下次启动：无令牌时自动填充账号密码并勾选。
+	_ = secrets.Delete(accessTokenKey)
+	b := New(service, secrets, prefs)
+	b.async = func(fn func()) { fn() }
+	b.RestoreSession()
+	eventually(t, func() bool { return b.screen == screenLogin })
+	if b.username != "A001" || b.password != "secret" || !b.remember || b.apiURL != "https://example.com:18921" {
+		t.Fatalf("记住账号密码未自动填充: user=%q remember=%v filled=%v", b.username, b.remember, b.password != "")
+	}
+	// 不勾选登录成功后清除。
+	b.verified = true
+	b.remember = false
+	b.submitLogin()
+	eventually(t, func() bool { return b.screen == screenWorkbench })
+	if raw, _ := secrets.Get(rememberedCredentialsKey); len(raw) != 0 || prefs.username != "" {
+		t.Fatalf("取消记住后未清除: raw=%s prefs=%q", raw, prefs.username)
+	}
+}
+
+func TestLoginAPIURLPersistedRegardlessRemember(t *testing.T) {
+	service := &fakeAPI{login: api.LoginData{AccessToken: "token", User: api.User{ID: 1, EmployeeNo: "A001"}}}
+	secrets, prefs := &memorySecrets{}, &memoryPrefs{}
+	a := New(service, secrets, prefs)
+	a.async = func(fn func()) { fn() }
+	a.showLogin("")
+	if a.apiURL != "http://127.0.0.1:8921" {
+		t.Fatalf("默认 API 地址错误: %q", a.apiURL)
+	}
+	// 不勾记住：登录成功仍持久化 API 地址，账号密码不保存。
+	a.username, a.password, a.remember, a.verified = "A001", "secret", false, true
+	a.apiURL = "example.com:18921/"
+	a.submitLogin()
+	eventually(t, func() bool { return a.screen == screenWorkbench })
+	if prefs.apiURL != "http://example.com:18921" || service.baseURL != "http://example.com:18921" {
+		t.Fatalf("API 地址未持久化/未切换: prefs=%q service=%q", prefs.apiURL, service.baseURL)
+	}
+	if raw, _ := secrets.Get(rememberedCredentialsKey); len(raw) != 0 {
+		t.Fatalf("未勾记住不应保存账号密码: %s", raw)
+	}
+	// 下次启动自动填充，不用再输入。
+	b := New(service, secrets, prefs)
+	if b.apiURL != "http://example.com:18921" {
+		t.Fatalf("启动未自动填充 API 地址: %q", b.apiURL)
+	}
+}
+
+func TestLoginAPIURLInvalidShowsMessage(t *testing.T) {
+	a := New(&fakeAPI{}, &memorySecrets{}, &memoryPrefs{})
+	a.async = func(fn func()) { fn() }
+	a.showLogin("")
+	a.username, a.password, a.verified = "A001", "secret", true
+	a.apiURL = "ftp://example.com"
+	a.submitLogin()
+	if a.pending || !strings.Contains(a.errorMessage, "API 请求地址") {
+		t.Fatalf("无效 API 地址未拦截: pending=%v err=%q", a.pending, a.errorMessage)
+	}
+	items := a.messages.Items(a.clock())
+	if len(items) != 1 || !strings.Contains(items[0].Text, "API 请求地址") {
+		t.Fatalf("无效 API 地址未弹 Message: %#v", items)
+	}
+}
+
+func TestSliderVerifiedStaysRightWithPassedLabel(t *testing.T) {
+	a := New(&fakeAPI{}, &memorySecrets{}, &memoryPrefs{})
+	a.showLogin("")
+	a.verified = true
+	tt := ui.NewTester(a.View, 1280, 800)
+	if !tt.HasText("验证已通过") {
+		t.Fatalf("滑块已通过文字缺失: %q", tt.Texts())
+	}
+	tt.Frame()
+	if a.slider.X <= 0 {
+		t.Fatalf("验证通过后滑块应停留在最右边: x=%v", a.slider.X)
 	}
 }

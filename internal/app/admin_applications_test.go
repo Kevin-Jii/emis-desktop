@@ -299,10 +299,10 @@ func TestMedicationAdminCRUDAndProjectSwitch(t *testing.T) {
 		t.Fatalf("药品创建错误: resource=%q values=%v open=%v", service.lastAdminResource, service.lastAdminValues, a.medicationFormOpen)
 	}
 	a.openMedicationForm(map[string]any{"medication_id": 5, "drug_code": "A001", "drug_name": "阿莫西林", "status": "0", "remark": "旧说明"})
-	a.medicationName, a.medicationStatus, a.medicationRemark = "阿莫西林胶囊", "停用", "已停用"
+	a.medicationCode, a.medicationName, a.medicationStatus, a.medicationRemark = "HACKED", "阿莫西林胶囊", "停用", "已停用"
 	a.submitMedication()
 	eventually(t, func() bool { return service.adminUpdateCalls == 1 })
-	if service.lastAdminID != 5 || service.lastAdminValues["drugName"] != "阿莫西林胶囊" || service.lastAdminValues["status"] != "1" || service.lastAdminValues["projectId"] != "2" {
+	if service.lastAdminID != 5 || service.lastAdminValues["drugCode"] != "A001" || service.lastAdminValues["drugName"] != "阿莫西林胶囊" || service.lastAdminValues["status"] != "1" || service.lastAdminValues["projectId"] != "2" {
 		t.Fatalf("药品更新错误: id=%d values=%v", service.lastAdminID, service.lastAdminValues)
 	}
 	a.openMedicationForm(map[string]any{"medication_id": 5, "drug_code": "A001", "drug_name": "阿莫西林"})

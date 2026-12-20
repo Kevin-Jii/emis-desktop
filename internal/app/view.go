@@ -8,6 +8,7 @@ import (
 	"emis-desktop/internal/api"
 	"emis-desktop/internal/icons"
 	"emis-desktop/internal/loading"
+	"emis-desktop/internal/message"
 	"emis-desktop/internal/visual"
 
 	"github.com/egoist/mygo/ui"
@@ -42,6 +43,8 @@ func (a *App) View(c *ui.Context) {
 		a.loginView(c)
 	}
 	a.globalLoading(c)
+	UpdateDialog(c)
+	message.View(c, &a.messages, a.clock())
 }
 
 func (a *App) globalLoading(c *ui.Context) {
@@ -112,14 +115,34 @@ func (a *App) loginForm(c *ui.Context) {
 		ui.Text(c, "登录认证平台").FontSize(28).Bold().Margin(6, 0, 0, 0)
 		ui.Text(c, "使用工号继续").FontSize(13).TextColor(loginMuted).Margin(0, 0, 14, 0)
 
+		ui.Text(c, "API 请求地址").FontSize(12).Bold().TextColor(loginInk)
+		loginField(ui.TextInput(c.Key("api-url"), &a.apiURL).Label("API 请求地址").Placeholder("如 http://127.0.0.1:8921").Disabled(a.pending))
+		ui.Text(c, "工号").FontSize(12).Bold().TextColor(loginInk).Margin(5, 0, 0, 0)
 		loginField(ui.TextInput(c.Key("username"), &a.username).Label("工号").Placeholder("请输入工号").Disabled(a.pending))
-		password := loginField(ui.TextInput(c.Key("password"), &a.password).Label("密码").Placeholder("请输入密码").Disabled(a.pending).OnSubmit(a.submitLogin))
-		if !a.showPassword {
-			password.Password()
-		}
-		ui.Checkbox(c, &a.showPassword, "显示密码").Disabled(a.pending).TextColor(loginInk)
+		ui.Text(c, "密码").FontSize(12).Bold().TextColor(loginInk).Margin(5, 0, 0, 0)
+		ui.Box(c).FillWidth().Height(44).Children(func() {
+			password := loginField(ui.TextInput(c.Key("password"), &a.password).Label("密码").Placeholder("请输入密码").Disabled(a.pending).OnSubmit(a.submitLogin))
+			if !a.showPassword {
+				password.Password()
+			}
+			eye, eyeLabel := icons.EyeOff, "显示密码"
+			if a.showPassword {
+				eye, eyeLabel = icons.Eye, "隐藏密码"
+			}
+			toggle := ui.Button(c.Key("password-eye"), "").Label(eyeLabel).Absolute().Right(6).Top(6).Size(32, 32).Padding(0).Center().Disabled(a.pending)
+			toggle.Children(func() {
+				ui.Icon(c, icons.Must(eye)).Size(18, 18).TextColor(loginMuted)
+			})
+			if toggle.Clicked() {
+				a.showPassword = !a.showPassword
+			}
+		})
 		a.sliderView(c)
-		ui.Checkbox(c, &a.remember, "记住账号").Disabled(a.pending).TextColor(loginInk)
+		rememberWas := a.remember
+		ui.Checkbox(c, &a.remember, "记住账号密码").Disabled(a.pending).TextColor(loginInk)
+		if rememberWas && !a.remember {
+			a.async(func() { a.clearRememberedCredentials() })
+		}
 		if a.errorMessage != "" {
 			ui.Text(c, a.errorMessage).Label("登录错误").FontSize(12).TextColor(loginDanger)
 		}
@@ -154,23 +177,26 @@ func (a *App) sliderView(c *ui.Context) {
 	label, labelColor, icon := "按住滑块，向右拖动", loginMuted, icons.Must(icons.ChevronsRight)
 	if a.verified {
 		trackColor, progressColor, thumbColor = ui.Hex("#e8f6ee"), ui.Hex("#d4efdf"), ui.Hex("#2f9e64")
-		label, labelColor, icon = "验证通过", ui.Hex("#1f7a4d"), icons.Must(icons.Check)
+		label, labelColor, icon = "验证已通过", ui.Hex("#1f7a4d"), icons.Must(icons.Check)
 		a.slider.X = maxX
 		progress = trackWidth
 	}
 
 	ui.Box(c).Label("安全验证").Width(trackWidth).MaxWidth(trackWidth).Height(trackHeight).Radius(visual.ControlRadius).Border(1, loginLine).Background(trackColor).Children(func() {
 		ui.Box(c).Absolute().Left(0).Top(0).Width(progress).Height(trackHeight).Background(progressColor)
-		ui.Text(c, label).Fill().Center().FontSize(12).TextColor(labelColor).Padding(0, 10, 0, thumbSize+8)
+		ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).Center().Children(func() {
+			ui.Text(c, label).FontSize(12).TextColor(labelColor).TextAlign(ui.Center)
+		})
 		thumb := ui.Box(c.Key("slider-thumb")).Label("安全验证滑块").Absolute().Left(0).Top(0).Size(thumbSize, trackHeight).Radius(visual.ControlRadius).Background(thumbColor)
 		thumb.Children(func() {
 			ui.Row(c).Fill().Center().Children(func() {
 				ui.Icon(c, icon).Size(18, 18).TextColor(ui.Hex("#ffffff"))
 			})
 		})
-		if !a.verified && !a.pending {
-			thumb = thumb.Draggable(&a.slider, ui.DraggableOptions{Axis: ui.Horizontal, Bounds: &ui.Rect{W: maxX}, Rigid: true})
-		}
+		// Draggable 必须常驻：偏移靠它渲染，验证通过/登录中若移除，
+		// 滑块会弹回最左。已通过或登录中只禁用拖动，停留在最右边。
+		thumb = thumb.Disabled(a.verified || a.pending).
+			Draggable(&a.slider, ui.DraggableOptions{Axis: ui.Horizontal, Bounds: &ui.Rect{W: maxX}, Rigid: true})
 		if _, _, ended := thumb.DragEnded(); ended {
 			if a.slider.X >= maxX-2 {
 				a.slider.X, a.verified, a.errorMessage = maxX, true, ""
@@ -294,7 +320,8 @@ func (a *App) notificationCenter(c *ui.Context) {
 					a.refreshNotifications()
 				}
 				before := a.notificationCategory
-				ui.Select(c, &a.notificationCategory, []string{"全部类型", "危急值提醒", "会诊提醒", "床位提醒", "检查完成", "待审核"}).Label("消息分类")
+				ui.Text(c, "分类").FontSize(11).TextColor(portalMuted)
+				ui.Select(c, &a.notificationCategory, []string{"全部类型", "危急值提醒", "会诊提醒", "床位提醒", "检查完成", "待审核"}).Label("消息分类").Width(140)
 				if before != a.notificationCategory {
 					a.refreshNotifications()
 				}
@@ -441,9 +468,17 @@ func (a *App) accountDialogs(c *ui.Context) {
 		ui.Column(c).Width(460).Gap(12).Children(func() {
 			ui.Text(c, "修改个人信息").FontSize(20).Bold()
 			ui.Text(c, "更新身份平台中的基础联系信息。工号与所属部门不可在此修改。").FontSize(12).TextColor(portalMuted)
-			ui.TextInput(c.Key("profile-name"), &a.profileName).Label("姓名").Placeholder("请输入姓名").FillWidth().Disabled(a.pending)
-			ui.TextInput(c.Key("profile-phone"), &a.profilePhone).Label("手机号").Placeholder("请输入手机号").FillWidth().Disabled(a.pending)
-			ui.TextInput(c.Key("profile-email"), &a.profileEmail).Label("邮箱").Placeholder("name@example.com").FillWidth().Disabled(a.pending)
+			ui.Form(c, func() {
+				ui.Field(c, "姓名", func() {
+					ui.TextInput(c.Key("profile-name"), &a.profileName).Placeholder("请输入姓名").FillWidth().Disabled(a.pending)
+				})
+				ui.Field(c, "手机号", func() {
+					ui.TextInput(c.Key("profile-phone"), &a.profilePhone).Placeholder("请输入手机号").FillWidth().Disabled(a.pending)
+				})
+				ui.Field(c, "邮箱", func() {
+					ui.TextInput(c.Key("profile-email"), &a.profileEmail).Placeholder("name@example.com").FillWidth().Disabled(a.pending)
+				})
+			})
 			a.accountDialogMessage(c)
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 				if ui.Button(c, "取消").Disabled(a.pending).Clicked() {
@@ -459,9 +494,17 @@ func (a *App) accountDialogs(c *ui.Context) {
 		ui.Column(c).Width(460).Gap(12).Children(func() {
 			ui.Text(c, "修改密码").FontSize(20).Bold()
 			ui.Text(c, "修改成功后，除当前设备外的其他登录会话将自动退出。").FontSize(12).TextColor(portalMuted)
-			ui.TextInput(c.Key("current-password"), &a.currentPassword).Label("原密码").Placeholder("请输入原密码").FillWidth().Password().Disabled(a.pending)
-			ui.TextInput(c.Key("new-password"), &a.newPassword).Label("新密码").Placeholder("至少8个字符，最长72个字节").FillWidth().Password().Disabled(a.pending)
-			ui.TextInput(c.Key("confirm-password"), &a.confirmPassword).Label("确认新密码").Placeholder("请再次输入新密码").FillWidth().Password().Disabled(a.pending)
+			ui.Form(c, func() {
+				ui.Field(c, "原密码", func() {
+					ui.TextInput(c.Key("current-password"), &a.currentPassword).Placeholder("请输入原密码").FillWidth().Password().Disabled(a.pending)
+				})
+				ui.Field(c, "新密码", func() {
+					ui.TextInput(c.Key("new-password"), &a.newPassword).Placeholder("至少8个字符，最长72个字节").FillWidth().Password().Disabled(a.pending)
+				})
+				ui.Field(c, "确认新密码", func() {
+					ui.TextInput(c.Key("confirm-password"), &a.confirmPassword).Placeholder("请再次输入新密码").FillWidth().Password().Disabled(a.pending)
+				})
+			})
 			a.accountDialogMessage(c)
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 				if ui.Button(c, "取消").Disabled(a.pending).Clicked() {

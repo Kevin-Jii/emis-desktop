@@ -9,15 +9,17 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// FilePreferences 是本地 JSON 偏好，只记工号与主题，不存令牌与密码。
+// FilePreferences 是本地 JSON 偏好，只记工号、API 地址与主题，不存令牌与密码。
 type FilePreferences struct {
 	path     string
 	username string
+	apiURL   string
 	theme    string
 }
 
 type preferenceData struct {
 	Username string `json:"rememberedUsername,omitempty"`
+	APIURL   string `json:"apiUrl,omitempty"`
 	Theme    string `json:"theme,omitempty"`
 }
 
@@ -33,6 +35,7 @@ func LoadPreferences() *FilePreferences {
 		var saved preferenceData
 		if json.Unmarshal(data, &saved) == nil {
 			p.username = strings.TrimSpace(saved.Username)
+			p.apiURL = strings.TrimSpace(saved.APIURL)
 			p.theme = normalizeThemeMode(saved.Theme)
 		}
 	}
@@ -43,6 +46,13 @@ func (p *FilePreferences) RememberedUsername() string { return p.username }
 
 func (p *FilePreferences) SetRememberedUsername(username string) error {
 	p.username = strings.TrimSpace(username)
+	return p.save()
+}
+
+func (p *FilePreferences) APIURL() string { return p.apiURL }
+
+func (p *FilePreferences) SetAPIURL(apiURL string) error {
+	p.apiURL = strings.TrimSpace(apiURL)
 	return p.save()
 }
 
@@ -60,7 +70,7 @@ func (p *FilePreferences) save() error {
 	if err := os.MkdirAll(filepath.Dir(p.path), 0o700); err != nil {
 		return err
 	}
-	data, err := json.Marshal(preferenceData{Username: p.username, Theme: normalizeThemeMode(p.theme)})
+	data, err := json.Marshal(preferenceData{Username: p.username, APIURL: p.apiURL, Theme: normalizeThemeMode(p.theme)})
 	if err != nil {
 		return err
 	}

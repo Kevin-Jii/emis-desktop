@@ -135,19 +135,30 @@ func (a *App) campusDialog(c *ui.Context) {
 				title = "编辑院区"
 			}
 			ui.Text(c, title).FontSize(20).Bold()
-			ui.TextInput(c.Key("campus-name"), &a.campusName).Label("院区名称").FillWidth()
-			ui.TextInput(c.Key("campus-description"), &a.campusDescription).Label("院区说明").FillWidth()
-			ui.Text(c, "绑定项目").FontSize(12).TextColor(portalMuted)
-			if len(a.projects) == 0 {
-				ui.Text(c, "暂无可绑定项目").TextColor(portalMuted)
-			} else {
-				ui.Column(c).Gap(7).Padding(10, 12).Border(1, portalLine).Radius(5).Children(func() {
-					for index, project := range a.projects {
-						ui.Checkbox(c.Key(fmt.Sprintf("campus-project-%d", project.ID)), &a.campusProjectChecks[index], project.Name)
-					}
+			ui.Scroll(c.Key("campus-form-scroll")).MaxHeight(560).FillWidth().Children(func() {
+				ui.Form(c, func() {
+					ui.Field(c, "院区名称", func() {
+						ui.TextInput(c.Key("campus-name"), &a.campusName).FillWidth()
+					})
+					ui.Field(c, "院区说明", func() {
+						ui.TextInput(c.Key("campus-description"), &a.campusDescription).FillWidth()
+					})
+					ui.Field(c, "绑定项目", func() {
+						if len(a.projects) == 0 {
+							ui.Text(c, "暂无可绑定项目").TextColor(portalMuted)
+						} else {
+							ui.Column(c).Gap(7).Padding(10, 12).Border(1, portalLine).Radius(5).Children(func() {
+								for index, project := range a.projects {
+									ui.Checkbox(c.Key(fmt.Sprintf("campus-project-%d", project.ID)), &a.campusProjectChecks[index], project.Name)
+								}
+							})
+						}
+					})
+					ui.Field(c, "启用状态", func() {
+						ui.Checkbox(c, &a.campusEnabled, "启用院区")
+					})
 				})
-			}
-			ui.Checkbox(c, &a.campusEnabled, "启用院区")
+			})
 			if a.adminError != "" {
 				ui.Text(c, a.adminError).TextColor(loginDanger)
 			}
@@ -179,16 +190,32 @@ func (a *App) dictionaryDialog(c *ui.Context) {
 				}
 			}
 			ui.Text(c, title).FontSize(20).Bold()
-			if item {
-				ui.TextInput(c.Key("dictionary-sort"), &a.dictionarySort).Label("排序").FillWidth()
-				ui.TextInput(c.Key("dictionary-label"), &a.dictionaryLabel).Label("标签").FillWidth()
-				ui.TextInput(c.Key("dictionary-value"), &a.dictionaryValue).Label("值").FillWidth()
-			} else {
-				ui.TextInput(c.Key("dictionary-name"), &a.dictionaryName).Label("字典名称").FillWidth()
-			}
-			ui.TextInput(c.Key("dictionary-type"), &a.dictionaryType).Label("字典类型").FillWidth()
-			ui.Select(c, &a.dictionaryStatus, []string{"正常", "停用"}).Label("状态")
-			ui.TextInput(c.Key("dictionary-remark"), &a.dictionaryRemark).Label("说明").FillWidth()
+			ui.Form(c, func() {
+				if item {
+					ui.Field(c, "排序", func() {
+						ui.TextInput(c.Key("dictionary-sort"), &a.dictionarySort).FillWidth()
+					})
+					ui.Field(c, "标签", func() {
+						ui.TextInput(c.Key("dictionary-label"), &a.dictionaryLabel).FillWidth()
+					})
+					ui.Field(c, "值", func() {
+						ui.TextInput(c.Key("dictionary-value"), &a.dictionaryValue).FillWidth()
+					})
+				} else {
+					ui.Field(c, "字典名称", func() {
+						ui.TextInput(c.Key("dictionary-name"), &a.dictionaryName).FillWidth()
+					})
+				}
+				ui.Field(c, "字典类型", func() {
+					ui.TextInput(c.Key("dictionary-type"), &a.dictionaryType).Placeholder("编辑时不可修改字典类型").Disabled(a.adminEditingID > 0 || item).FillWidth()
+				})
+				ui.Field(c, "状态", func() {
+					ui.Select(c, &a.dictionaryStatus, []string{"正常", "停用"}).FillWidth()
+				})
+				ui.Field(c, "说明", func() {
+					ui.TextInput(c.Key("dictionary-remark"), &a.dictionaryRemark).FillWidth()
+				})
+			})
 			if a.adminError != "" {
 				ui.Text(c, a.adminError).TextColor(loginDanger)
 			}
@@ -232,11 +259,23 @@ func (a *App) configDialog(c *ui.Context) {
 				title = "编辑配置"
 			}
 			ui.Text(c, title).FontSize(20).Bold()
-			ui.TextInput(c.Key("config-name"), &a.configName).Label("配置名称").FillWidth()
-			ui.TextInput(c.Key("config-key"), &a.configKey).Label("参数键").FillWidth()
-			ui.TextInput(c.Key("config-value"), &a.configValue).Label("参数值").FillWidth()
-			ui.Select(c, &a.configType, []string{"Y", "N"}).Label("配置类型")
-			ui.TextInput(c.Key("config-remark"), &a.configRemark).Label("说明").FillWidth()
+			ui.Form(c, func() {
+				ui.Field(c, "配置名称", func() {
+					ui.TextInput(c.Key("config-name"), &a.configName).FillWidth()
+				})
+				ui.Field(c, "参数键", func() {
+					ui.TextInput(c.Key("config-key"), &a.configKey).Placeholder("编辑配置时不可修改参数键").Disabled(a.adminEditingID > 0).FillWidth()
+				})
+				ui.Field(c, "参数值", func() {
+					ui.TextInput(c.Key("config-value"), &a.configValue).FillWidth()
+				})
+				ui.Field(c, "配置类型", func() {
+					ui.Select(c, &a.configType, []string{"Y", "N"}).FillWidth()
+				})
+				ui.Field(c, "说明", func() {
+					ui.TextInput(c.Key("config-remark"), &a.configRemark).FillWidth()
+				})
+			})
 			if a.adminError != "" {
 				ui.Text(c, a.adminError).TextColor(loginDanger)
 			}

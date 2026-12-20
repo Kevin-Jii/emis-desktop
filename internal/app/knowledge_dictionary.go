@@ -105,7 +105,7 @@ func (a *App) selectKnowledgeDictionaryProject(id int64) {
 
 func (a *App) openKnowledgeDictionaryForm(entry *api.KnowledgeDictionaryEntry) {
 	a.knowledgeDictionaryFormOpen, a.adminEditingID, a.knowledgeDictionaryVersion = true, 0, 0
-	a.knowledgeDictionaryCode, a.knowledgeDictionaryName, a.knowledgeDictionaryPinyin = "", "", ""
+	a.knowledgeDictionaryCode, a.knowledgeDictionaryOriginalCode, a.knowledgeDictionaryName, a.knowledgeDictionaryPinyin = "", "", "", ""
 	a.knowledgeDictionaryWubi, a.knowledgeDictionaryComment, a.knowledgeDictionaryOrder = "", "", "0"
 	a.knowledgeDictionaryStatusForm, a.adminError = "正常", ""
 	if entry == nil {
@@ -114,6 +114,7 @@ func (a *App) openKnowledgeDictionaryForm(entry *api.KnowledgeDictionaryEntry) {
 	a.adminEditingID = entry.ID
 	a.knowledgeDictionaryVersion = entry.Version
 	a.knowledgeDictionaryCode, a.knowledgeDictionaryName = entry.Code, entry.Name
+	a.knowledgeDictionaryOriginalCode = entry.Code
 	a.knowledgeDictionaryPinyin, a.knowledgeDictionaryWubi = entry.PinyinCode, entry.WubiCode
 	a.knowledgeDictionaryComment = entry.Comment
 	a.knowledgeDictionaryOrder = strconv.Itoa(entry.OrderNum)
@@ -126,6 +127,9 @@ func (a *App) submitKnowledgeDictionary() {
 	}
 	resource := knowledgeDictionaryResource(a.activeMenu.Path)
 	code, name := strings.TrimSpace(a.knowledgeDictionaryCode), strings.TrimSpace(a.knowledgeDictionaryName)
+	if a.adminEditingID > 0 && strings.TrimSpace(a.knowledgeDictionaryOriginalCode) != "" {
+		code = strings.TrimSpace(a.knowledgeDictionaryOriginalCode)
+	}
 	if resource == "" || a.knowledgeDictionaryProjectID <= 0 || code == "" || name == "" {
 		a.adminError = knowledgeDictionaryTitle(a.activeMenu.Path) + "的编码和名称不能为空"
 		return
@@ -175,6 +179,7 @@ func (a *App) submitKnowledgeDictionary() {
 				return
 			}
 			a.knowledgeDictionaryFormOpen = false
+			a.messageSuccess("字典条目保存成功")
 			a.loadKnowledgeDictionaryAdmin()
 		})
 	})
@@ -229,6 +234,7 @@ func (a *App) importKnowledgeDictionaryFromPath(path string) {
 			}
 			a.adminError = ""
 			_ = result
+			a.messageSuccess("字典导入成功")
 			a.knowledgeDictionaryPage = 1
 			a.loadKnowledgeDictionaryAdmin()
 		})
@@ -281,7 +287,10 @@ func (a *App) exportKnowledgeDictionaryToPath(path string) {
 			a.adminLoading = false
 			if err != nil {
 				a.adminError = err.Error()
+				a.messageError("导出失败：" + err.Error())
+				return
 			}
+			a.messageSuccess("导出成功")
 		})
 	})
 }

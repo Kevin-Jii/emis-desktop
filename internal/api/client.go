@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -26,20 +27,73 @@ const (
 
 // Client 仅访问平台 HTTP API；它不连接数据库，也不复制服务端权限算法。
 type Client struct {
+	mu      sync.RWMutex
 	baseURL *url.URL
 	http    *http.Client
 }
 
+// NormalizeBaseURL 规范化用户输入的 API 请求地址：缺协议补 http://、
+// 去尾斜杠；只接受 http/https 且必须有主机，不接受账号、查询串与片段。
+func NormalizeBaseURL(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" || strings.ContainsAny(value, " \t\r\n") {
+		return "", fmt.Errorf("API 请求地址无效，请输入如 http://127.0.0.1:8921")
+	}
+	if !strings.Contains(value, "://") {
+		value = "http://" + value
+	}
+	u, err := url.Parse(value)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", fmt.Errorf("API 请求地址无效，请输入如 http://127.0.0.1:8921")
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", fmt.Errorf("API 请求地址只支持 HTTP 或 HTTPS")
+	}
+	u.Path = strings.TrimRight(u.Path, "/")
+	return u.String(), nil
+}
+
+// BaseURL 返回当前 API 请求地址（无尾斜杠）。
+func (c *Client) BaseURL() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return strings.TrimRight(c.baseURL.String(), "/")
+}
+
+// SetBaseURL 切换 API 请求地址，后续登录与全部平台请求走新地址。
+func (c *Client) SetBaseURL(raw string) error {
+	normalized, err := NormalizeBaseURL(raw)
+	if err != nil {
+		return err
+	}
+	u, err := url.Parse(normalized + "/")
+	if err != nil {
+		return fmt.Errorf("API 请求地址无效，请输入如 http://127.0.0.1:8921")
+	}
+	c.mu.Lock()
+	c.baseURL = u
+	c.mu.Unlock()
+	return nil
+}
+
+func (c *Client) base() *url.URL {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	copied := *c.baseURL
+	return &copied
+}
+
 // NewClient 创建 API 客户端。baseURL 应指向统一身份平台，例如 http://127.0.0.1:8921。
 func NewClient(baseURL string, transport *http.Client) (*Client, error) {
-	u, err := url.Parse(strings.TrimSpace(baseURL))
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return nil, fmt.Errorf("平台地址无效")
+	normalized, err := NormalizeBaseURL(baseURL)
+	if err != nil {
+		return nil, err
 	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return nil, fmt.Errorf("平台地址只支持 HTTP 或 HTTPS")
+	u, err := url.Parse(normalized + "/")
+	if err != nil {
+		return nil, fmt.Errorf("API 请求地址无效，请输入如 http://127.0.0.1:8921")
 	}
-	u.Path = strings.TrimRight(u.Path, "/") + "/"
 	if transport == nil {
 		transport = &http.Client{Timeout: 15 * time.Second}
 	}
@@ -50,7 +104,7 @@ func NewClient(baseURL string, transport *http.Client) (*Client, error) {
 // healthz 响应为 {"code":200,"status":"ok","service":...}，status 在顶层而非 data 内，
 // 故不走通用 envelope 请求，单独解析校验。
 func (c *Client) Health(ctx context.Context) error {
-	u := c.baseURL.ResolveReference(&url.URL{Path: "healthz"})
+	u := c.base().ResolveReference(&url.URL{Path: "healthz"})
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return fmt.Errorf("创建健康检查请求失败: %w", err)
@@ -155,7 +209,7 @@ func (c *Client) Notifications(ctx context.Context, token string, unreadOnly boo
 
 // SubscribeNotifications 消费用户级 SSE 摘要流，直到上下文取消或连接断开。
 func (c *Client) SubscribeNotifications(ctx context.Context, token string, onSummary func(NotificationSummary)) error {
-	u := c.baseURL.ResolveReference(&url.URL{Path: "api/v1/notifications/stream"})
+	u := c.base().ResolveReference(&url.URL{Path: "api/v1/notifications/stream"})
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return fmt.Errorf("创建通知订阅失败: %w", err)
@@ -250,7 +304,7 @@ func (c *Client) ResolveURL(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("平台菜单地址无效")
 	}
-	resolved := c.baseURL.ResolveReference(reference)
+	resolved := c.base().ResolveReference(reference)
 	if resolved.Scheme != "http" && resolved.Scheme != "https" {
 		return "", fmt.Errorf("平台菜单地址无效")
 	}

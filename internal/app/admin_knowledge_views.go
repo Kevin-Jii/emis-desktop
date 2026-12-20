@@ -71,6 +71,7 @@ func (a *App) knowledgeBaseTreePanel(c *ui.Context, permission api.AdminPermissi
 			for _, library := range a.knowledgeBaseWorkspace.Libraries {
 				labels = append(labels, a.knowledgeBaseLibraryLabel(library.ID))
 			}
+			ui.Text(c, "知识库").FontSize(11).TextColor(portalMuted)
 			ui.Select(c.Key("knowledge-library"), &a.knowledgeBaseLibrarySelection, labels).Grow(1)
 			for _, library := range a.knowledgeBaseWorkspace.Libraries {
 				if a.knowledgeBaseLibrarySelection == a.knowledgeBaseLibraryLabel(library.ID) && library.ID != a.knowledgeBaseLibraryID {
@@ -191,6 +192,7 @@ func (a *App) knowledgeBasePermissionsView(c *ui.Context, permission api.AdminPe
 	if a.knowledgeBaseGrantChecks == nil {
 		a.syncKnowledgeBaseGrantChecks()
 	}
+	ui.Text(c, "可访问知识库").FontSize(11).TextColor(portalMuted)
 	ui.Scroll(c.Key("knowledge-grants")).Grow(1).FillWidth().Children(func() {
 		ui.Column(c).Gap(8).FillWidth().Children(func() {
 			for _, library := range a.knowledgeBaseWorkspace.Libraries {
@@ -285,7 +287,7 @@ func (a *App) knowledgeBaseNodeDialog(c *ui.Context) {
 			ui.Scroll(c.Key("knowledge-node-form")).MaxHeight(560).FillWidth().Children(func() {
 				ui.Form(c, func() {
 					ui.Field(c, "编码", func() {
-						ui.TextInput(c.Key("knowledge-code"), &a.knowledgeBaseCode).Placeholder("例如：VITAL").FillWidth()
+						ui.TextInput(c.Key("knowledge-code"), &a.knowledgeBaseCode).Placeholder("编辑节点时不可修改编码").Disabled(a.adminEditingID > 0).FillWidth()
 					})
 					ui.Field(c, "名称", func() {
 						ui.TextInput(c.Key("knowledge-name"), &a.knowledgeBaseName).Placeholder("例如：生命体征").FillWidth()
@@ -376,7 +378,7 @@ func (a *App) knowledgeBaseOptionsDrawer(c *ui.Context) {
 	if !knowledgeBaseNodeSupportsOptions(knowledgeBaseValueTypeValue(a.knowledgeBaseValueTypeLabel)) && !a.knowledgeBaseOptionsOpen {
 		return
 	}
-	overlay.DrawerWith(c, &a.knowledgeBaseOptionsOpen, overlay.Options{Width: 720}, func() {
+	overlay.DrawerWith(c, &a.knowledgeBaseOptionsOpen, overlay.Options{Width: 880}, func() {
 		ui.Column(c).FillWidth().FillHeight().Gap(12).Children(func() {
 			ui.Row(c).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "节点选项").FontSize(18).Bold()
@@ -396,15 +398,15 @@ func (a *App) knowledgeBaseOptionsDrawer(c *ui.Context) {
 			})
 			ui.Scroll(c.Key("knowledge-options")).Grow(1).FillWidth().Children(func() {
 				ui.Column(c).FillWidth().Gap(8).Children(func() {
-					ui.Row(c).Gap(8).Children(func() {
-						ui.Text(c, "排序").Width(70).FontSize(11).TextColor(portalMuted)
-						ui.Text(c, "文本").Grow(1).FontSize(11).TextColor(portalMuted)
-						ui.Text(c, "值").Grow(1).FontSize(11).TextColor(portalMuted)
-						ui.Text(c, "拼音码").Width(90).FontSize(11).TextColor(portalMuted)
-						ui.Text(c, "五笔码").Width(90).FontSize(11).TextColor(portalMuted)
-						ui.Text(c, "备注").Grow(1).FontSize(11).TextColor(portalMuted)
-						ui.Text(c, "状态").Width(90).FontSize(11).TextColor(portalMuted)
-						ui.Text(c, "").Width(56)
+					ui.Row(c).Gap(8).Padding(4, 0).Background(portalBG).Sticky().Top(0).Children(func() {
+						ui.Text(c, "排序").Width(70).FontSize(11).Bold().TextColor(portalMuted)
+						ui.Text(c, "选项文本").Grow(1).FontSize(11).Bold().TextColor(portalMuted)
+						ui.Text(c, "选项值").Grow(1).FontSize(11).Bold().TextColor(portalMuted)
+						ui.Text(c, "拼音码").Width(90).FontSize(11).Bold().TextColor(portalMuted)
+						ui.Text(c, "五笔码").Width(90).FontSize(11).Bold().TextColor(portalMuted)
+						ui.Text(c, "备注").Grow(1).FontSize(11).Bold().TextColor(portalMuted)
+						ui.Text(c, "状态").Width(90).FontSize(11).Bold().TextColor(portalMuted)
+						ui.Text(c, "操作").Width(56).FontSize(11).Bold().TextColor(portalMuted)
 					})
 					for index := range a.knowledgeBaseOptions {
 						optionIndex := index
@@ -426,7 +428,7 @@ func (a *App) knowledgeBaseOptionsDrawer(c *ui.Context) {
 							} else {
 								a.knowledgeBaseOptions[optionIndex].Status = "0"
 							}
-							if ui.Button(c, "删除").Clicked() {
+							if ui.Button(c, "删除").Width(56).Clicked() {
 								a.removeKnowledgeBaseOption(optionIndex)
 							}
 						})
@@ -438,26 +440,41 @@ func (a *App) knowledgeBaseOptionsDrawer(c *ui.Context) {
 }
 
 func (a *App) platformFilesAdminView(c *ui.Context) {
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
 		labels := make([]string, 0, len(a.projects))
 		for _, project := range a.projects {
 			labels = append(labels, project.Name+"（"+project.Code+"）")
 		}
-		ui.Select(c.Key("files-project"), &a.platformFileProjectSelection, labels).Label("所属项目").Width(250)
+		ui.Text(c, "所属项目").FontSize(11).TextColor(portalMuted)
+		ui.Select(c.Key("files-project"), &a.platformFileProjectSelection, labels).Width(220)
 		for _, project := range a.projects {
 			if a.platformFileProjectSelection == project.Name+"（"+project.Code+"）" && project.ID != a.platformFileProjectID {
 				a.selectPlatformFileProject(project.ID)
 			}
 		}
-		ui.TextInput(c.Key("files-search"), &a.platformFileKeyword).Placeholder("搜索文件名").Width(220)
-		ui.Select(c.Key("files-status"), &a.platformFileStatusLabel, []string{"全部", "上传中", "完成", "已隔离"}).Label("状态").Width(120)
+		ui.Text(c, "文件名").FontSize(11).TextColor(portalMuted)
+		ui.TextInput(c.Key("files-search"), &a.platformFileKeyword).Placeholder("搜索文件名").Width(180)
+		ui.Text(c, "状态").FontSize(11).TextColor(portalMuted)
+		ui.Select(c.Key("files-status"), &a.platformFileStatusLabel, []string{"全部", "上传中", "完成", "已隔离"}).Width(110)
 		if mapped := platformFileStatusValue(a.platformFileStatusLabel); mapped != a.platformFileStatus {
 			a.platformFileStatus = mapped
 			a.platformFilePage = 1
 			a.loadPlatformFilesAdmin()
 		}
-		ui.TextInput(c.Key("files-purpose"), &a.platformFilePurpose).Placeholder("用途").Width(160)
-		ui.Select(c.Key("files-page-size"), &a.platformFilePageSizeLabel, []string{"20", "50", "100"}).Label("每页").Width(100)
+		ui.Text(c, "文件分类").FontSize(11).TextColor(portalMuted)
+		if a.platformFilePurposeLabel == "" {
+			a.platformFilePurposeLabel = "全部"
+		}
+		ui.Select(c.Key("files-purpose"), &a.platformFilePurposeLabel, platformFilePurposeOptions(a.platformFilePurpose, true)).Width(140)
+		if mapped := platformFilePurposeCode(a.platformFilePurposeLabel); a.platformFilePurposeLabel == "全部" && a.platformFilePurpose != "" {
+			a.platformFilePurpose, a.platformFilePage = "", 1
+			a.loadPlatformFilesAdmin()
+		} else if a.platformFilePurposeLabel != "全部" && mapped != a.platformFilePurpose {
+			a.platformFilePurpose, a.platformFilePage = mapped, 1
+			a.loadPlatformFilesAdmin()
+		}
+		ui.Text(c, "每页").FontSize(11).TextColor(portalMuted)
+		ui.Select(c.Key("files-page-size"), &a.platformFilePageSizeLabel, []string{"20", "50", "100"}).Width(80)
 		if size, err := strconv.Atoi(a.platformFilePageSizeLabel); err == nil && size != a.platformFilePageSize && (size == 20 || size == 50 || size == 100) {
 			a.platformFilePageSize = size
 			a.platformFilePage = 1
@@ -488,7 +505,7 @@ func (a *App) platformFilesAdminView(c *ui.Context) {
 			styledTableRow(ui.Row(c).FillWidth().Padding(8, 10).Gap(10).AlignItems(ui.Center), false).Children(func() {
 				ui.Text(c, item.OriginalName).Width(240).SingleLine()
 				ui.Text(c, platformFileStatusLabel(item.Status)).Width(80)
-				ui.Text(c, item.Purpose).Width(140).SingleLine()
+				ui.Text(c, platformFilePurposeLabel(item.Purpose)).Label("文件分类").Width(140).SingleLine()
 				ui.Text(c, fmt.Sprintf("%d B", item.SizeBytes)).Width(90)
 				if item.Status == "AVAILABLE" && ui.Button(c, "下载").Clicked() {
 					a.downloadPlatformFile(item)
@@ -520,26 +537,59 @@ func (a *App) platformFileDialog(c *ui.Context) {
 		ui.Column(c).Width(480).Gap(12).Children(func() {
 			ui.Text(c, "上传文件").FontSize(18).Bold()
 			ui.Text(c, "所属项目："+a.projectLabel(a.platformFileProjectID)).FontSize(11).TextColor(portalCyan)
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				name := a.platformFileUploadName
-				if name == "" {
-					name = "尚未选择文件"
-				}
-				ui.Text(c, name).Grow(1).SingleLine()
-				if ui.Button(c, "选择文件").Clicked() {
-					a.choosePlatformFileUpload()
-				}
+			ui.Form(c, func() {
+				ui.Field(c, "文件", func() {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						name := a.platformFileUploadName
+						if name == "" {
+							name = "尚未选择文件"
+						}
+						ui.Text(c, name).Grow(1).SingleLine()
+						if ui.Button(c, "选择文件").Disabled(a.platformFileUploading).Clicked() {
+							a.choosePlatformFileUpload()
+						}
+					})
+				})
+				ui.Field(c, "文件分类", func() {
+					if a.platformFileUploadPurposeLabel == "" {
+						a.platformFileUploadPurposeLabel = platformFilePurposeLabel(a.platformFileUploadPurpose)
+					}
+					ui.Select(c.Key("files-upload-purpose"), &a.platformFileUploadPurposeLabel, platformFilePurposeOptions(a.platformFileUploadPurpose, false)).FillWidth().Disabled(a.platformFileUploading)
+					a.platformFileUploadPurpose = platformFilePurposeCode(a.platformFileUploadPurposeLabel)
+				})
+				ui.Field(c, "业务类型", func() {
+					ui.TextInput(c.Key("files-upload-business-type"), &a.platformFileUploadBusinessType).FillWidth()
+				})
+				ui.Field(c, "业务编号", func() {
+					ui.TextInput(c.Key("files-upload-business-id"), &a.platformFileUploadBusinessID).FillWidth()
+				})
 			})
-			ui.TextInput(c.Key("files-upload-purpose"), &a.platformFileUploadPurpose).Label("用途").Placeholder("例如 PLATFORM 或 SIGNATURE")
-			ui.Row(c).Gap(12).Children(func() {
-				ui.TextInput(c.Key("files-upload-business-type"), &a.platformFileUploadBusinessType).Label("业务类型").Grow(1)
-				ui.TextInput(c.Key("files-upload-business-id"), &a.platformFileUploadBusinessID).Label("业务编号").Grow(1)
-			})
+			if a.platformFileUploading {
+				// 显示进度向真实进度平滑过渡，保证进度条有可见动画而非跳变。
+				target := float64(a.platformFileUploadPercent)
+				if a.platformFileUploadDisplay < target {
+					a.platformFileUploadDisplay += (target - a.platformFileUploadDisplay) * 0.22
+					if target-a.platformFileUploadDisplay < 0.6 {
+						a.platformFileUploadDisplay = target
+					}
+					c.Invalidate()
+				} else if a.platformFileUploadDisplay > target {
+					a.platformFileUploadDisplay = target
+				}
+				ui.Column(c).FillWidth().Gap(6).Children(func() {
+					ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, a.platformFileUploadStage).FontSize(12).TextColor(portalMuted)
+						ui.Text(c, fmt.Sprintf("%d%%", a.platformFileUploadPercent)).FontSize(12).Bold().TextColor(portalCyan)
+					})
+					ui.Progress(c, a.platformFileUploadDisplay/100).Label("上传进度").FillWidth().TextColor(portalCyan)
+					ui.Text(c, formatFileBytes(a.platformFileUploadSent)+" / "+formatFileBytes(a.platformFileUploadTotal)).FontSize(11).TextColor(portalMuted)
+				})
+			}
 			if a.adminError != "" {
 				ui.Text(c, a.adminError).TextColor(portalDanger)
 			}
 			ui.Row(c).Gap(10).Justify(ui.End).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
+				if ui.Button(c, "取消").Disabled(a.platformFileUploading).Clicked() {
 					a.platformFileFormOpen = false
 				}
 				if ui.PrimaryButton(c, "开始上传").Disabled(a.adminLoading).Clicked() {
@@ -553,19 +603,22 @@ func (a *App) platformFileDialog(c *ui.Context) {
 func (a *App) knowledgeDictionaryAdminView(c *ui.Context) {
 	title := knowledgeDictionaryTitle(a.activeMenu.Path)
 	permission := a.knowledgeDictionaryPermissions
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
 		labels := make([]string, 0, len(a.projects))
 		for _, project := range a.projects {
 			labels = append(labels, project.Name+"（"+project.Code+"）")
 		}
-		ui.Select(c.Key("dictionary-project"), &a.knowledgeDictionaryProjectSelection, labels).Label("所属项目").Width(250)
+		ui.Text(c, "所属项目").FontSize(11).TextColor(portalMuted)
+		ui.Select(c.Key("dictionary-project"), &a.knowledgeDictionaryProjectSelection, labels).Width(220)
 		for _, project := range a.projects {
 			if a.knowledgeDictionaryProjectSelection == project.Name+"（"+project.Code+"）" && project.ID != a.knowledgeDictionaryProjectID {
 				a.selectKnowledgeDictionaryProject(project.ID)
 			}
 		}
-		ui.TextInput(c.Key("dictionary-search"), &a.knowledgeDictionaryKeyword).Placeholder("搜索编码、名称、拼音码或五笔码").Width(260)
-		ui.Select(c.Key("dictionary-status"), &a.knowledgeDictionaryStatusLabel, []string{"全部", "正常", "停用"}).Label("状态").Width(120)
+		ui.Text(c, "关键词").FontSize(11).TextColor(portalMuted)
+		ui.TextInput(c.Key("dictionary-search"), &a.knowledgeDictionaryKeyword).Placeholder("搜索编码、名称、拼音码或五笔码").Width(220)
+		ui.Text(c, "状态").FontSize(11).TextColor(portalMuted)
+		ui.Select(c.Key("dictionary-status"), &a.knowledgeDictionaryStatusLabel, []string{"全部", "正常", "停用"}).Width(110)
 		if mapped := knowledgeDictionaryStatusValue(a.knowledgeDictionaryStatusLabel); mapped != a.knowledgeDictionaryStatus {
 			a.knowledgeDictionaryStatus = mapped
 			a.knowledgeDictionaryPage = 1
@@ -670,19 +723,29 @@ func (a *App) knowledgeDictionaryDialog(c *ui.Context) {
 			}
 			ui.Text(c, title).FontSize(20).Bold()
 			ui.Text(c, "所属项目："+a.projectLabel(a.knowledgeDictionaryProjectID)).FontSize(11).TextColor(portalCyan)
-			ui.Row(c).Gap(12).Children(func() {
-				ui.TextInput(c.Key("dictionary-code"), &a.knowledgeDictionaryCode).Label("编码").Placeholder("请输入编码").Grow(1)
-				ui.TextInput(c.Key("dictionary-name"), &a.knowledgeDictionaryName).Label("名称").Grow(1)
+			ui.Form(c, func() {
+				ui.Field(c, "编码", func() {
+					ui.TextInput(c.Key("dictionary-code"), &a.knowledgeDictionaryCode).Placeholder("编辑时不可修改编码").Disabled(a.adminEditingID > 0).FillWidth()
+				})
+				ui.Field(c, "名称", func() {
+					ui.TextInput(c.Key("dictionary-name"), &a.knowledgeDictionaryName).FillWidth()
+				})
+				ui.Field(c, "拼音码", func() {
+					ui.TextInput(c.Key("dictionary-pinyin"), &a.knowledgeDictionaryPinyin).FillWidth()
+				})
+				ui.Field(c, "五笔码", func() {
+					ui.TextInput(c.Key("dictionary-wubi"), &a.knowledgeDictionaryWubi).FillWidth()
+				})
+				ui.Field(c, "排序", func() {
+					ui.TextInput(c.Key("dictionary-order"), &a.knowledgeDictionaryOrder).FillWidth()
+				})
+				ui.Field(c, "状态", func() {
+					ui.Select(c.Key("dictionary-form-status"), &a.knowledgeDictionaryStatusForm, []string{"正常", "停用"}).FillWidth()
+				})
+				ui.Field(c, "备注", func() {
+					ui.TextInput(c.Key("dictionary-comment"), &a.knowledgeDictionaryComment).FillWidth()
+				})
 			})
-			ui.Row(c).Gap(12).Children(func() {
-				ui.TextInput(c.Key("dictionary-pinyin"), &a.knowledgeDictionaryPinyin).Label("拼音码").Grow(1)
-				ui.TextInput(c.Key("dictionary-wubi"), &a.knowledgeDictionaryWubi).Label("五笔码").Grow(1)
-			})
-			ui.Row(c).Gap(12).Children(func() {
-				ui.TextInput(c.Key("dictionary-order"), &a.knowledgeDictionaryOrder).Label("排序").Width(140)
-				ui.Select(c.Key("dictionary-form-status"), &a.knowledgeDictionaryStatusForm, []string{"正常", "停用"}).Label("状态").Width(140)
-			})
-			ui.TextInput(c.Key("dictionary-comment"), &a.knowledgeDictionaryComment).Label("备注").FillWidth()
 			if a.adminError != "" {
 				ui.Text(c, a.adminError).TextColor(loginDanger)
 			}

@@ -84,6 +84,7 @@ func (a *App) submitProject() {
 				return
 			}
 			a.projectFormOpen = false
+			a.messageSuccess("项目保存成功")
 			a.loadProjectsAdmin()
 		})
 	})
@@ -148,6 +149,11 @@ func (a *App) confirmDelete() {
 				return
 			}
 			a.deleteConfirmOpen = false
+			if resource == "files" {
+				a.messageSuccess("文件已隔离")
+			} else {
+				a.messageSuccess("删除成功")
+			}
 			if resource == "projects" {
 				a.loadProjectsAdmin()
 			} else if resource == "users" {
@@ -167,6 +173,14 @@ func (a *App) confirmDelete() {
 				a.loadKnowledgeBaseAdmin()
 			} else if resource == "files" {
 				a.loadPlatformFilesAdmin()
+			} else if resource == "dictionaries" {
+				if id == a.dictionarySelectedID {
+					a.dictionarySelectedID, a.dictionarySelectedName, a.dictionarySelectedType = 0, "", ""
+					a.dictionaryItems = nil
+				}
+				a.loadDictionariesAdmin()
+			} else if resource == "dictionary-items" {
+				a.loadDictionaryItemsAdmin()
 			} else {
 				a.loadAdminResource(resource)
 			}

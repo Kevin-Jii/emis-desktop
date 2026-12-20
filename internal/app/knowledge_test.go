@@ -69,10 +69,10 @@ func TestKnowledgeDictionaryAdminCRUDAndProjectSwitch(t *testing.T) {
 	}
 	entry := api.KnowledgeDictionaryEntry{ID: 5, Code: "47.01", Name: "阑尾切除术", Status: "0", Version: 1, Comment: "旧说明"}
 	a.openKnowledgeDictionaryForm(&entry)
-	a.knowledgeDictionaryName, a.knowledgeDictionaryStatusForm, a.knowledgeDictionaryComment = "阑尾切除术（修订）", "停用", "已停用"
+	a.knowledgeDictionaryCode, a.knowledgeDictionaryName, a.knowledgeDictionaryStatusForm, a.knowledgeDictionaryComment = "99.99", "阑尾切除术（修订）", "停用", "已停用"
 	a.submitKnowledgeDictionary()
 	eventually(t, func() bool { return service.dictionaryUpdateCalls == 1 })
-	if service.lastAdminID != 5 || service.lastDictionaryMutation.Name != "阑尾切除术（修订）" || service.lastDictionaryMutation.Status != "1" || service.lastDictionaryMutation.Version != 1 || service.lastAdminProjectID != 2 {
+	if service.lastAdminID != 5 || service.lastDictionaryMutation.Code != "47.01" || service.lastDictionaryMutation.Name != "阑尾切除术（修订）" || service.lastDictionaryMutation.Status != "1" || service.lastDictionaryMutation.Version != 1 || service.lastAdminProjectID != 2 {
 		t.Fatalf("手术字典更新错误: id=%d mutation=%#v project=%d", service.lastAdminID, service.lastDictionaryMutation, service.lastAdminProjectID)
 	}
 	a.openKnowledgeDictionaryForm(&entry)
@@ -260,10 +260,10 @@ func TestKnowledgeBaseAdminCRUDAndProjectSwitch(t *testing.T) {
 		t.Fatalf("创建知识库错误: %#v", service.lastKnowledgeBase)
 	}
 	a.openKnowledgeBaseLibraryForm(&library)
-	a.knowledgeBaseName, a.knowledgeBaseStatusForm = "生命体征（修订）", "停用"
+	a.knowledgeBaseCode, a.knowledgeBaseName, a.knowledgeBaseStatusForm = "HACKED", "生命体征（修订）", "停用"
 	a.submitKnowledgeBase()
 	eventually(t, func() bool { return service.knowledgeUpdateCalls == 1 })
-	if service.lastKnowledgeBase.Name != "生命体征（修订）" || service.lastKnowledgeBase.Status != "1" || service.lastKnowledgeBase.Version != 2 {
+	if service.lastKnowledgeBase.Code != "VITAL" || service.lastKnowledgeBase.Name != "生命体征（修订）" || service.lastKnowledgeBase.Status != "1" || service.lastKnowledgeBase.Version != 2 {
 		t.Fatalf("更新知识库错误: %#v", service.lastKnowledgeBase)
 	}
 	a.openKnowledgeBaseNodeForm(&api.KnowledgeBaseNode{ID: 21, Code: "TEMP", Name: "体温", ValueType: "list", Version: 1, Options: []api.KnowledgeBaseNodeOption{{Text: "正常", Value: "normal", PinyinCode: "ZC", WubiCode: "WX", Comment: "基线"}}}, 0)
@@ -384,10 +384,10 @@ func TestKnowledgeBaseTruncatedOptionsDoNotSubmitPartialList(t *testing.T) {
 	if !a.knowledgeBaseFormOpen || !a.knowledgeBaseOptionsOpen || !tt.HasText("超过页面编辑上限") {
 		t.Fatalf("超限提示缺失: form=%v drawer=%v texts=%q", a.knowledgeBaseFormOpen, a.knowledgeBaseOptionsOpen, tt.Texts())
 	}
-	a.knowledgeBaseCode, a.knowledgeBaseName, a.knowledgeBaseValueTypeLabel = "TEMP", "体温", "列表"
+	a.knowledgeBaseCode, a.knowledgeBaseName, a.knowledgeBaseValueTypeLabel = "HACKED", "体温", "列表"
 	a.submitKnowledgeBase()
 	eventually(t, func() bool { return service.knowledgeNodeUpdateCalls == 1 })
-	if service.lastKnowledgeNode.OptionsProvided || len(service.lastKnowledgeNode.Options) != 0 {
+	if service.lastKnowledgeNode.Code != "TEMP" || service.lastKnowledgeNode.OptionsProvided || len(service.lastKnowledgeNode.Options) != 0 {
 		t.Fatalf("超限节点保存不应提交残缺选项: %#v", service.lastKnowledgeNode)
 	}
 }
@@ -461,6 +461,12 @@ func TestPlatformFilesAdminUploadDownloadAndProjectSwitch(t *testing.T) {
 	eventually(t, func() bool { return service.platformFileCompleteCalls == 1 })
 	if service.platformFileIntentCalls != 1 || service.platformFileUploadCalls != 1 || service.lastPlatformFileIntent.Purpose != "SIGNATURE" || service.lastPlatformFileIntent.SHA256 == "" || service.lastPlatformFileToken != "upload-secret" || a.platformFileFormOpen {
 		t.Fatalf("上传流程错误: intent=%#v token=%q complete=%d open=%v", service.lastPlatformFileIntent, service.lastPlatformFileToken, service.platformFileCompleteCalls, a.platformFileFormOpen)
+	}
+	if a.platformFileUploadPercent != 100 || a.platformFileUploading {
+		t.Fatalf("上传进度未完成: percent=%d uploading=%v", a.platformFileUploadPercent, a.platformFileUploading)
+	}
+	if items := a.messages.Items(a.clock()); len(items) != 1 || items[0].Text != "文件上传成功：consent.pdf" {
+		t.Fatalf("上传成功提示缺失: %#v", items)
 	}
 	a.downloadPlatformFileToPath(api.PlatformFile{ID: 21, OriginalName: "consent.pdf"}, downloadPath)
 	eventually(t, func() bool { return service.platformFileDownloadCalls == 1 })

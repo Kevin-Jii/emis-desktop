@@ -17,7 +17,7 @@ func (c *Client) requestPlatformFileBody(ctx context.Context, method, path, toke
 	if err != nil {
 		return fmt.Errorf("创建请求失败: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL.ResolveReference(reference).String(), body)
+	req, err := http.NewRequestWithContext(ctx, method, c.base().ResolveReference(reference).String(), body)
 	if err != nil {
 		return fmt.Errorf("创建请求失败: %w", err)
 	}
@@ -48,7 +48,7 @@ func (c *Client) requestBinary(ctx context.Context, method, path, token string) 
 	if err != nil {
 		return "", nil, fmt.Errorf("创建请求失败: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL.ResolveReference(reference).String(), nil)
+	req, err := http.NewRequestWithContext(ctx, method, c.base().ResolveReference(reference).String(), nil)
 	if err != nil {
 		return "", nil, fmt.Errorf("创建请求失败: %w", err)
 	}
@@ -119,7 +119,7 @@ func (c *Client) request(ctx context.Context, method, path, token string, body a
 	if err != nil {
 		return fmt.Errorf("创建请求失败: %w", err)
 	}
-	u := c.baseURL.ResolveReference(reference)
+	u := c.base().ResolveReference(reference)
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), source)
 	if err != nil {
 		return fmt.Errorf("创建请求失败: %w", err)
@@ -200,7 +200,7 @@ func (c *Client) requestMultipart(ctx context.Context, method, path, token, cont
 	if err != nil {
 		return fmt.Errorf("创建请求失败: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL.ResolveReference(reference).String(), body)
+	req, err := http.NewRequestWithContext(ctx, method, c.base().ResolveReference(reference).String(), body)
 	if err != nil {
 		return fmt.Errorf("创建请求失败: %w", err)
 	}
@@ -217,7 +217,7 @@ func (c *Client) requestDownload(ctx context.Context, method, path, token string
 	if err != nil {
 		return "", nil, fmt.Errorf("创建请求失败: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL.ResolveReference(reference).String(), nil)
+	req, err := http.NewRequestWithContext(ctx, method, c.base().ResolveReference(reference).String(), nil)
 	if err != nil {
 		return "", nil, fmt.Errorf("创建请求失败: %w", err)
 	}

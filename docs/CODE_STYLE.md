@@ -5,10 +5,10 @@
 ## 1. 分层与边界
 
 - 原生桌面客户端（MyGo 绘制，无 WebView）。只访问平台 HTTP API，不连接数据库，不导入后端 `internal` 包，不在客户端复制服务端权限算法；菜单可见性、增删改能力以服务端返回为准。
-- 模块化分包，根目录只留 `main.go` 装配，业务代码不裸露根目录：`internal/app` 持有全部界面状态与业务动作（会话/工作台/平台管理/知识库，按域分文件、同一状态结构体不为拆而拆子包）；`internal/desktop` 是操作系统/MyGo 适配器（安全存储、外部打开、文件对话框、本地偏好），不依赖业务包；`internal/api` 平台客户端、`icons` 图标、`visual` 视觉令牌、`loading` 加载遮罩、`overlay` 对话框/抽屉。依赖方向：`main → app/desktop/api`，`app → api/desktop/icons/visual/loading/overlay`，`desktop → mygo`，禁止反向与循环依赖。
+- 模块化分包，根目录只留 `main.go` 装配，业务代码不裸露根目录：`internal/app` 持有全部界面状态与业务动作（会话/工作台/平台管理/知识库，按域分文件、同一状态结构体不为拆而拆子包）；`internal/desktop` 是操作系统/MyGo 适配器（安全存储、外部打开、文件对话框、本地偏好），不依赖业务包；`internal/api` 平台客户端、`icons` 图标、`visual` 视觉令牌、`loading` 加载遮罩、`overlay` 对话框/抽屉、`collapse` 折叠面板、`message` 主动操作反馈提示。依赖方向：`main → app/desktop/api`，`app → api/desktop/icons/visual/loading/overlay/collapse/message`，`desktop → mygo`，禁止反向与循环依赖。
 - `main.go` 只做进程装配：读环境变量、建窗口、注入依赖、启动会话恢复。业务状态与逻辑不进 `main.go`。
 - 依赖通过接口注入（`app.PlatformAPI`、`SecretStore`、`Preferences`、`ExternalOpener`、`FileDialog`），`app.App` 结构体持有全部界面状态，导出面只留 `New/View/RestoreSession/StopNotificationStream/SetUpdate/SetWatch` 与接口；测试用 fake 实现接口，不 mock 框架。
-- 登录令牌只进系统安全存储；本地 JSON 只记工号与主题。密码只存在于请求生命周期，绝不落盘、不进日志。
+- 登录令牌只进系统安全存储；本地 JSON 只记工号、API 请求地址与主题；登录成功一次即持久化 API 地址（不依赖记住账号密码勾选），下次启动自动填充。密码默认只存在于请求生命周期；用户勾选「记住账号密码」时账号密码只进系统安全存储自动填充，取消勾选立即清除，绝不进本地 JSON 与日志。
 
 ## 2. 文件组织
 
@@ -30,6 +30,7 @@
 | `internal/app/admin_projects.go` / `admin_projects_view.go` | 项目、院区、字典、配置表单 |
 | `internal/app/admin_applications.go` / `admin_applications_view.go` | 应用中心与应用菜单 |
 | `internal/app/admin_resources.go` / `admin_view.go` | 通用资源、药品、配置等管理动作与管理页框架 |
+| `internal/app/admin_dictionaries.go` / `admin_dictionaries_view.go` | 数据字典左右双列状态、联动加载与视图 |
 | `internal/app/knowledge_base.go` / `knowledge_base_actions.go` / `admin_knowledge_views.go` | 知识库状态、提交/导入导出、知识库与临床字典视图 |
 | `internal/app/knowledge_dictionary.go` / `platform_files.go` | 临床字典、平台文件 |
 | `internal/app/launcher.go` / `file_dialog.go` / `branding.go` | 浏览器跳板、文件对话框契约、品牌图（`assets/emis-logo.png` 嵌入） |
@@ -76,7 +77,7 @@
 ## 7. 界面与视觉
 
 - 视觉数值以 `docs/visual-contract.md` 与 `internal/visual` 令牌为准，不在视图里散写魔法数；新颜色/尺寸先加令牌再引用。
-- 对话框、抽屉、加载遮罩用 `internal/overlay`、`internal/loading` 的独立组件，不在页面里手搓遮罩层。
+- 对话框、抽屉、加载遮罩用 `internal/overlay`、`internal/loading` 的独立组件，不在页面里手搓遮罩层；折叠面板用 `internal/collapse`（默认多展开，可切手风琴模式）。主动操作（保存/删除/上传）成功失败用 `internal/message` 顶部提示反馈，与通知中心系统级被动提醒（Notification）区分，不混用。
 - 图标只用 Lucide 官方 SVG，经 `internal/icons` 按名称取用；不手绘、不引第二套图标。
 - 深/浅主题共用同一布局，只换 palette；登录页固定浅色。动画克制：帧率节流，尊重系统“减少动态效果”，无 GPU 时降级静态绘制。
 

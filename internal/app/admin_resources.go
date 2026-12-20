@@ -152,7 +152,7 @@ func (a *App) selectMedicationProject(id int64) {
 
 func (a *App) openMedicationForm(row map[string]any) {
 	a.medicationFormOpen, a.adminEditingID = true, 0
-	a.medicationCode, a.medicationName, a.medicationGenericName, a.medicationPinyin = "", "", "", ""
+	a.medicationCode, a.medicationOriginalCode, a.medicationName, a.medicationGenericName, a.medicationPinyin = "", "", "", "", ""
 	a.medicationSpecification, a.medicationDosageForm, a.medicationUnit = "", "", ""
 	a.medicationManufacturer, a.medicationApprovalNumber, a.medicationCategory = "", "", ""
 	a.medicationStatus, a.medicationRemark, a.adminError = "正常", "", ""
@@ -161,6 +161,7 @@ func (a *App) openMedicationForm(row map[string]any) {
 	}
 	a.adminEditingID = adminInt64(row["medication_id"])
 	a.medicationCode, a.medicationName = adminString(row["drug_code"]), adminString(row["drug_name"])
+	a.medicationOriginalCode = a.medicationCode
 	a.medicationGenericName, a.medicationPinyin = adminString(row["generic_name"]), adminString(row["pinyin_code"])
 	a.medicationSpecification, a.medicationDosageForm = adminString(row["specification"]), adminString(row["dosage_form"])
 	a.medicationUnit, a.medicationManufacturer = adminString(row["unit"]), adminString(row["manufacturer"])
@@ -174,6 +175,9 @@ func (a *App) submitMedication() {
 		return
 	}
 	code, name := strings.TrimSpace(a.medicationCode), strings.TrimSpace(a.medicationName)
+	if a.adminEditingID > 0 && strings.TrimSpace(a.medicationOriginalCode) != "" {
+		code = strings.TrimSpace(a.medicationOriginalCode)
+	}
 	if a.medicationProjectID <= 0 || code == "" || name == "" {
 		a.adminError = "项目、药品编码和药品名称不能为空"
 		return
@@ -220,6 +224,7 @@ func (a *App) submitMedication() {
 				return
 			}
 			a.medicationFormOpen = false
+			a.messageSuccess("药品保存成功")
 			a.loadMedicationsAdmin()
 		})
 	})
@@ -278,26 +283,15 @@ func (a *App) submitCampus() {
 				return
 			}
 			a.campusFormOpen = false
+			a.messageSuccess("院区保存成功")
 			a.loadAdminResource("campuses")
 		})
 	})
 }
 
-func (a *App) openDictionaryItems(dictType string) {
-	a.dictionaryResource, a.dictionarySelectedType = "dictionary-items", dictType
-	a.adminSearch, a.adminPage = "", 0
-	a.loadAdminResource("dictionary-items")
-}
-
-func (a *App) closeDictionaryItems() {
-	a.dictionaryResource, a.dictionarySelectedType = "dictionaries", ""
-	a.adminSearch, a.adminPage = "", 0
-	a.loadAdminResource("dictionaries")
-}
-
 func (a *App) openDictionaryForm(resource string, row map[string]any) {
 	a.dictionaryResource, a.dictionaryFormOpen, a.adminEditingID = resource, true, 0
-	a.dictionaryName, a.dictionaryType, a.dictionaryStatus = "", "", "正常"
+	a.dictionaryName, a.dictionaryType, a.dictionaryOriginalType, a.dictionaryStatus = "", "", "", "正常"
 	a.dictionaryRemark, a.dictionarySort, a.dictionaryLabel, a.dictionaryValue = "", "0", "", ""
 	if resource == "dictionary-items" {
 		a.dictionaryType = a.dictionarySelectedType
@@ -312,6 +306,7 @@ func (a *App) openDictionaryForm(resource string, row map[string]any) {
 		a.dictionarySort, a.dictionaryLabel = adminString(row["dict_sort"]), adminString(row["dict_label"])
 		a.dictionaryValue, a.dictionaryType = adminString(row["dict_value"]), adminString(row["dict_type"])
 	}
+	a.dictionaryOriginalType = a.dictionaryType
 	a.dictionaryStatus = dictionaryStatusLabel(row["status"])
 	a.dictionaryRemark = adminString(row["remark"])
 }
@@ -321,11 +316,16 @@ func (a *App) submitDictionary() {
 	if a.adminLoading {
 		return
 	}
+	path := a.activeMenu.Path
 	status := "0"
 	if a.dictionaryStatus == "停用" {
 		status = "1"
 	}
-	values := map[string]string{"dictType": strings.TrimSpace(a.dictionaryType), "status": status, "remark": a.dictionaryRemark}
+	dictType := strings.TrimSpace(a.dictionaryType)
+	if a.adminEditingID > 0 && strings.TrimSpace(a.dictionaryOriginalType) != "" {
+		dictType = strings.TrimSpace(a.dictionaryOriginalType)
+	}
+	values := map[string]string{"dictType": dictType, "status": status, "remark": a.dictionaryRemark}
 	if resource == "dictionaries" {
 		if strings.TrimSpace(a.dictionaryName) == "" || values["dictType"] == "" {
 			a.adminError = "字典名称和字典类型不能为空"
@@ -352,12 +352,23 @@ func (a *App) submitDictionary() {
 		}
 		a.post(func() {
 			a.adminLoading = false
+			if path != a.activeMenu.Path {
+				return
+			}
 			if err != nil {
 				a.adminError = err.Error()
 				return
 			}
 			a.dictionaryFormOpen = false
-			a.loadAdminResource(resource)
+			a.messageSuccess("字典保存成功")
+			if resource == "dictionaries" {
+				// 新增/编辑后选中该字典，左侧刷新并联动右侧数据。
+				a.dictionarySelectedID = id
+				a.dictionarySelectedName, a.dictionarySelectedType = values["dictName"], values["dictType"]
+				a.loadDictionariesAdmin()
+			} else {
+				a.loadDictionaryItemsAdmin()
+			}
 		})
 	})
 }
@@ -376,12 +387,13 @@ func dictionaryStatusLabel(value any) string {
 
 func (a *App) openConfigForm(row map[string]any) {
 	a.adminFormOpen, a.adminEditingID = true, 0
-	a.configName, a.configKey, a.configValue, a.configType, a.configRemark = "", "", "", "Y", ""
+	a.configName, a.configKey, a.configOriginalKey, a.configValue, a.configType, a.configRemark = "", "", "", "", "Y", ""
 	if row == nil {
 		return
 	}
 	a.adminEditingID = adminInt64(row["config_id"])
 	a.configName, a.configKey, a.configValue = adminString(row["config_name"]), adminString(row["config_key"]), adminString(row["config_value"])
+	a.configOriginalKey = a.configKey
 	a.configType, a.configRemark = adminString(row["config_type"]), adminString(row["remark"])
 }
 
@@ -389,11 +401,15 @@ func (a *App) submitConfig() {
 	if a.adminLoading {
 		return
 	}
-	if strings.TrimSpace(a.configName) == "" || strings.TrimSpace(a.configKey) == "" {
+	configKey := strings.TrimSpace(a.configKey)
+	if a.adminEditingID > 0 && strings.TrimSpace(a.configOriginalKey) != "" {
+		configKey = strings.TrimSpace(a.configOriginalKey)
+	}
+	if strings.TrimSpace(a.configName) == "" || configKey == "" {
 		a.adminError = "配置名称和参数键不能为空"
 		return
 	}
-	values := map[string]string{"configName": a.configName, "configKey": a.configKey, "configValue": a.configValue, "configType": a.configType, "remark": a.configRemark}
+	values := map[string]string{"configName": a.configName, "configKey": configKey, "configValue": a.configValue, "configType": a.configType, "remark": a.configRemark}
 	id, token := a.adminEditingID, a.token
 	a.adminLoading, a.adminError = true, ""
 	a.async(func() {
@@ -412,6 +428,7 @@ func (a *App) submitConfig() {
 				return
 			}
 			a.adminFormOpen = false
+			a.messageSuccess("保存成功")
 			a.loadAdminResource("configs")
 		})
 	})

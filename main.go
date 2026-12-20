@@ -7,12 +7,14 @@ import (
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	"emis-desktop/internal/api"
 	"emis-desktop/internal/app"
 	"emis-desktop/internal/desktop"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,6 +28,28 @@ func main() {
 		log.Fatal(err)
 	}
 	a := app.New(client, desktop.SecretStore{}, desktop.LoadPreferences())
+
+	// MyGo 自动更新插件：签名构建（mygo.json 配置 updates，见 docs/updates.md）
+	// 启动后后台检查、每 24 小时一次，Sparkle 式窗口安装/稍后/跳过；
+	// 无 updates 配置的开发构建不后台检查，菜单手动检查会说明原因。
+	// 平台版本接口的自有提示（internal/app/update.go）与之并行：
+	// 前者负责签名自动安装，后者负责平台下发的版本与强制更新提示。
+	mygo.Use(updater.New(updater.Options{Interval: 24 * time.Hour}))
+	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
+		{Label: "EMIS 主身份认证平台", Submenu: []*mygo.MenuItem{
+			{Role: mygo.RoleAbout},
+			updater.MenuItem(),
+			mygo.Separator(),
+			{Role: mygo.RoleHide},
+			{Role: mygo.RoleHideOthers},
+			{Role: mygo.RoleUnhide},
+			mygo.Separator(),
+			{Role: mygo.RoleQuit},
+		}},
+		{Role: mygo.RoleEditMenu},
+		{Role: mygo.RoleWindowMenu},
+	}))
+
 	mygo.App.WhenReady(func() {
 		var window *mygo.Window
 		window = mygo.NewWindow(mygo.WindowOptions{
@@ -36,6 +60,9 @@ func main() {
 		a.SetUpdate(window.Update)
 		a.SetWatch(func(fn func()) { go fn() })
 		window.OnClosed(a.StopNotificationStream)
+		window.OnClosed(app.StopUpdateCheck)
+		dataDir, _ := mygo.App.Path(mygo.PathUserData)
+		app.StartUpdateCheck(client, desktop.ShellOpener{}, window.Update, mygo.App.Quit, dataDir)
 		a.RestoreSession()
 	})
 	if err := mygo.App.Run(); err != nil {

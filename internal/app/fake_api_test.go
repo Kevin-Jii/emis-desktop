@@ -108,8 +108,23 @@ type fakeAPI struct {
 	platformFileQuarantineCalls  int
 	exportedPlatformFile         []byte
 	logoutCalls                  int
+	baseURL                      string
 }
 
+func (f *fakeAPI) BaseURL() string {
+	if f.baseURL == "" {
+		return "http://127.0.0.1:8921"
+	}
+	return f.baseURL
+}
+func (f *fakeAPI) SetBaseURL(raw string) error {
+	normalized, err := api.NormalizeBaseURL(raw)
+	if err != nil {
+		return err
+	}
+	f.baseURL = normalized
+	return nil
+}
 func (f *fakeAPI) Health(context.Context) error {
 	f.healthCalls.Add(1)
 	if f.healthOffline.Load() {
@@ -436,7 +451,13 @@ func (f *fakeAPI) CreatePlatformFileIntent(_ context.Context, _ string, projectI
 	return api.PlatformFileIntent{File: api.PlatformFile{ID: 21, ProjectID: projectID, OriginalName: input.FileName, Purpose: input.Purpose, Version: 1}, UploadToken: "upload-secret", UploadURL: "/content", CompleteURL: "/complete"}, nil
 }
 
-func (f *fakeAPI) UploadPlatformFileContent(_ context.Context, _, uploadToken string, projectID, fileID int64, _ io.Reader, _ int64) (api.PlatformFile, error) {
+func (f *fakeAPI) UploadPlatformFileContent(_ context.Context, _, uploadToken string, projectID, fileID int64, body io.Reader, size int64, progress api.UploadProgress) (api.PlatformFile, error) {
+	if progress != nil {
+		if body != nil {
+			_, _ = io.Copy(io.Discard, body)
+		}
+		progress(size, size)
+	}
 	f.platformFileUploadCalls++
 	f.lastAdminProjectID, f.lastAdminID = projectID, fileID
 	f.lastPlatformFileToken = uploadToken
@@ -500,36 +521,55 @@ func (f *fakeAPI) ResolveURL(path string) (string, error) {
 func (f *fakeAPI) Logout(context.Context, string) error { f.logoutCalls++; return nil }
 
 type memorySecrets struct {
-	mu    sync.Mutex
-	value []byte
-	err   error
+	mu     sync.Mutex
+	value  []byte
+	values map[string][]byte
+	err    error
 }
 
-func (s *memorySecrets) Get(string) ([]byte, error) {
+func (s *memorySecrets) Get(key string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]byte(nil), s.value...), s.err
+	if value, ok := s.values[key]; ok {
+		return append([]byte(nil), value...), s.err
+	}
+	if key == accessTokenKey {
+		return append([]byte(nil), s.value...), s.err
+	}
+	return nil, s.err
 }
-func (s *memorySecrets) Set(_ string, v []byte) error {
+func (s *memorySecrets) Set(key string, v []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.value = append([]byte(nil), v...)
+	if s.values == nil {
+		s.values = map[string][]byte{}
+	}
+	s.values[key] = append([]byte(nil), v...)
+	if key == accessTokenKey {
+		s.value = append([]byte(nil), v...)
+	}
 	return s.err
 }
-func (s *memorySecrets) Delete(string) error {
+func (s *memorySecrets) Delete(key string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.value = nil
+	delete(s.values, key)
+	if key == accessTokenKey {
+		s.value = nil
+	}
 	return nil
 }
 
 type memoryPrefs struct {
 	username string
+	apiURL   string
 	theme    string
 }
 
 func (p *memoryPrefs) RememberedUsername() string           { return p.username }
 func (p *memoryPrefs) SetRememberedUsername(v string) error { p.username = v; return nil }
+func (p *memoryPrefs) APIURL() string                       { return p.apiURL }
+func (p *memoryPrefs) SetAPIURL(v string) error             { p.apiURL = v; return nil }
 func (p *memoryPrefs) ThemeMode() string                    { return p.theme }
 func (p *memoryPrefs) SetThemeMode(v string) error          { p.theme = v; return nil }
 

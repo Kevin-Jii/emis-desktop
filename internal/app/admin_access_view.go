@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"emis-desktop/internal/api"
+	"emis-desktop/internal/collapse"
 	"emis-desktop/internal/loading"
 	"github.com/egoist/mygo/ui"
 )
@@ -92,34 +93,53 @@ func (a *App) userDialog(c *ui.Context) {
 			}
 			ui.Text(c, title).FontSize(20).Bold()
 			ui.Text(c, "所属项目："+a.projectLabel(a.userProjectID)).FontSize(11).TextColor(portalCyan)
-			ui.TextInput(c.Key("user-employee-no"), &a.userEmployeeNo).Label("工号").FillWidth()
-			ui.TextInput(c.Key("user-real-name"), &a.userRealName).Label("姓名").FillWidth()
 			departments := make([]string, 0, len(a.userOptions.Departments))
 			for _, department := range a.userOptions.Departments {
 				if department.Status == "0" || userDepartmentLabel(department) == a.userDepartment {
 					departments = append(departments, userDepartmentLabel(department))
 				}
 			}
-			ui.Select(c.Key("user-department"), &a.userDepartment, departments).Label("部门").FillWidth()
-			ui.Text(c, "项目角色").FontSize(12).TextColor(portalMuted)
-			if len(a.userOptions.Roles) == 0 {
-				ui.Text(c, "当前项目暂无可分配角色").TextColor(portalMuted)
-			} else {
-				ui.Column(c).Gap(7).Padding(10, 12).Border(1, portalLine).Radius(5).Children(func() {
-					for index, role := range a.userOptions.Roles {
-						ui.Checkbox(c.Key(fmt.Sprintf("user-role-%d", role.ID)), &a.userRoleChecks[index], role.Name+"（"+role.Key+"）")
+			ui.Form(c, func() {
+				ui.Field(c, "工号", func() {
+					ui.TextInput(c.Key("user-employee-no"), &a.userEmployeeNo).Placeholder("编辑用户时不可修改工号").Disabled(a.adminEditingID > 0).FillWidth()
+				})
+				ui.Field(c, "姓名", func() {
+					ui.TextInput(c.Key("user-real-name"), &a.userRealName).FillWidth()
+				})
+				ui.Field(c, "部门", func() {
+					ui.Select(c.Key("user-department"), &a.userDepartment, departments).FillWidth()
+				})
+				ui.Field(c, "项目角色", func() {
+					if len(a.userOptions.Roles) == 0 {
+						ui.Text(c, "当前项目暂无可分配角色").TextColor(portalMuted)
+					} else {
+						ui.Column(c).Gap(7).Padding(10, 12).Border(1, portalLine).Radius(5).Children(func() {
+							for index, role := range a.userOptions.Roles {
+								if index < len(a.userRoleChecks) {
+									ui.Checkbox(c.Key(fmt.Sprintf("user-role-%d", role.ID)), &a.userRoleChecks[index], role.Name+"（"+role.Key+"）")
+								}
+							}
+						})
 					}
 				})
-			}
-			ui.TextInput(c.Key("user-phone"), &a.userPhone).Label("手机号码").FillWidth()
-			ui.TextInput(c.Key("user-email"), &a.userEmail).Label("电子邮箱").FillWidth()
-			ui.Select(c.Key("user-status"), &a.userStatus, []string{"正常", "停用"}).Label("状态")
-			password := ui.TextInput(c.Key("user-password"), &a.userPassword).Label("密码").Password().FillWidth()
-			if a.adminEditingID > 0 {
-				password.Placeholder("留空则保留原密码")
-			} else {
-				password.Placeholder("新增用户必须设置初始密码")
-			}
+				ui.Field(c, "手机号码", func() {
+					ui.TextInput(c.Key("user-phone"), &a.userPhone).FillWidth()
+				})
+				ui.Field(c, "电子邮箱", func() {
+					ui.TextInput(c.Key("user-email"), &a.userEmail).FillWidth()
+				})
+				ui.Field(c, "状态", func() {
+					ui.Select(c.Key("user-status"), &a.userStatus, []string{"正常", "停用"}).FillWidth()
+				})
+				ui.Field(c, "密码", func() {
+					password := ui.TextInput(c.Key("user-password"), &a.userPassword).Password().FillWidth()
+					if a.adminEditingID > 0 {
+						password.Placeholder("留空则保留原密码")
+					} else {
+						password.Placeholder("新增用户必须设置初始密码")
+					}
+				})
+			})
 			if a.adminError != "" {
 				ui.Text(c, a.adminError).TextColor(loginDanger)
 			}
@@ -224,6 +244,18 @@ func (a *App) rolesAdminView(c *ui.Context) {
 	a.adminPagination(c, pages)
 }
 
+// uiCheckState 把角色表单推导的三态映射为 MyGo 复选框状态。
+func uiCheckState(state roleCheckState) ui.CheckState {
+	switch state {
+	case roleCheckOn:
+		return ui.CheckOn
+	case roleCheckMixed:
+		return ui.CheckMixed
+	default:
+		return ui.CheckOff
+	}
+}
+
 func (a *App) roleDialog(c *ui.Context) {
 	ui.Modal(c, &a.roleFormOpen, func() {
 		ui.Column(c).Width(760).Gap(10).Children(func() {
@@ -233,67 +265,139 @@ func (a *App) roleDialog(c *ui.Context) {
 			}
 			ui.Text(c, title).FontSize(20).Bold()
 			ui.Text(c, "所属项目："+a.projectLabel(a.roleProjectID)).FontSize(11).TextColor(portalCyan)
-			ui.Row(c).Gap(10).Children(func() {
-				ui.TextInput(c.Key("role-name"), &a.roleName).Label("角色名称").Grow(1)
-				ui.TextInput(c.Key("role-key"), &a.roleKey).Label("角色标识（新增可留空自动生成）").Disabled(a.adminEditingID > 0).Grow(1)
-			})
+			menus := []roleMenuNode{}
+			flattenRoleMenus(a.roleOptions.MenuTree, 0, &menus)
+			departments := []roleDepartmentNode{}
+			flattenRoleDepartments(a.roleOptions.Departments, 0, &departments)
+			a.ensureRoleCheckSizes(len(menus), len(departments))
 			parentLabels := make([]string, 0, len(a.roleOptions.ParentRoles))
 			for _, role := range a.roleOptions.ParentRoles {
 				if role.ID != a.adminEditingID {
 					parentLabels = append(parentLabels, roleParentLabel(role))
 				}
 			}
-			ui.Select(c.Key("role-parent"), &a.roleParent, parentLabels).Label("委托来源角色").FillWidth()
 			dataScopeLabels := make([]string, 0, len(a.roleOptions.AllowedDataScopes))
 			for _, scope := range a.roleOptions.AllowedDataScopes {
 				dataScopeLabels = append(dataScopeLabels, roleDataScopeLabel(scope))
 			}
-			ui.Row(c).Gap(10).Children(func() {
-				ui.Select(c.Key("role-data-scope"), &a.roleDataScope, dataScopeLabels).Label("数据范围").Grow(1)
-				ui.Select(c.Key("role-status"), &a.roleStatus, []string{"正常", "停用"}).Label("状态").Grow(1)
-			})
-			ui.Checkbox(c.Key("role-can-delegate"), &a.roleCanDelegate, "允许继续委托下级角色")
-			ui.Row(c).Gap(10).Children(func() {
-				ui.TextInput(c.Key("role-valid-from"), &a.roleValidFrom).Label("生效时间（YYYY-MM-DDTHH:MM）").Grow(1)
-				ui.TextInput(c.Key("role-valid-until"), &a.roleValidUntil).Label("失效时间（YYYY-MM-DDTHH:MM）").Grow(1)
-			})
-			ui.TextInput(c.Key("role-remark"), &a.roleRemark).Label("备注").FillWidth()
-			menus := []roleMenuNode{}
-			flattenRoleMenus(a.roleOptions.MenuTree, 0, &menus)
-			ui.Text(c, "菜单权限（查 / 增 / 改 / 删 / 导出 / 导入 / 审核）").FontSize(12).TextColor(portalMuted)
-			if len(menus) == 0 {
-				ui.Text(c, "当前委托链暂无可分配菜单权限").TextColor(portalMuted)
-			} else {
-				ui.Column(c).Gap(5).Padding(8, 10).Border(1, portalLine).Radius(5).Children(func() {
-					for index, node := range menus {
-						rowIndex, item := index, node
-						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-							ui.Checkbox(c.Key(fmt.Sprintf("role-menu-node-%d", item.Option.Menu.ID)), &a.roleMenuSelected[rowIndex], strings.Repeat("　", item.Depth)+item.Option.Menu.Name).Disabled(!item.Option.Grantable).Width(210)
-							for bit, label := range []string{"查", "增", "改", "删", "出", "入", "审"} {
-								available := item.Option.Grantable && item.Option.Menu.MenuType != "M" && item.Option.Menu.MenuType != "F" && item.Option.AvailableMask&(1<<bit) != 0
-								ui.Checkbox(c.Key(fmt.Sprintf("role-menu-%d-%d", item.Option.Menu.ID, bit)), &a.roleMenuChecks[rowIndex][bit], label).Disabled(!available)
-								if a.roleMenuChecks[rowIndex][bit] {
-									a.roleMenuSelected[rowIndex] = true
+			ui.Scroll(c.Key("role-form-scroll")).FillWidth().MaxHeight(560).Children(func() {
+				ui.Column(c).FillWidth().Gap(10).Padding(4, 2).Children(func() {
+					ui.Form(c, func() {
+						ui.Field(c, "角色名称", func() {
+							ui.TextInput(c.Key("role-name"), &a.roleName).Placeholder("编辑角色时不可修改名称").Disabled(a.adminEditingID > 0).FillWidth()
+						})
+						ui.Field(c, "角色标识", func() {
+							ui.TextInput(c.Key("role-key"), &a.roleKey).Placeholder("新增可留空自动生成").Disabled(a.adminEditingID > 0).FillWidth()
+						})
+						ui.Field(c, "委托来源角色", func() {
+							ui.Select(c.Key("role-parent"), &a.roleParent, parentLabels).FillWidth()
+						})
+						ui.Field(c, "数据范围", func() {
+							ui.Select(c.Key("role-data-scope"), &a.roleDataScope, dataScopeLabels).FillWidth()
+						})
+						ui.Field(c, "状态", func() {
+							ui.Select(c.Key("role-status"), &a.roleStatus, []string{"正常", "停用"}).FillWidth()
+						})
+						ui.Field(c, "允许委托", func() {
+							ui.Checkbox(c.Key("role-can-delegate"), &a.roleCanDelegate, "允许继续委托下级角色")
+						})
+						ui.Field(c, "生效时间", func() {
+							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+								ui.DateInput(c.Key("role-valid-from-date"), &a.roleValidFrom).Disabled(a.roleValidFromUnlimited).Width(170)
+								ui.TimeInput(c.Key("role-valid-from-time"), &a.roleValidFrom).Disabled(a.roleValidFromUnlimited).Width(120)
+								ui.Checkbox(c.Key("role-valid-from-unlimited"), &a.roleValidFromUnlimited, "不限制")
+							})
+						})
+						ui.Field(c, "失效时间", func() {
+							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+								ui.DateInput(c.Key("role-valid-until-date"), &a.roleValidUntil).Disabled(a.roleValidUntilUnlimited).Width(170)
+								ui.TimeInput(c.Key("role-valid-until-time"), &a.roleValidUntil).Disabled(a.roleValidUntilUnlimited).Width(120)
+								ui.Checkbox(c.Key("role-valid-until-unlimited"), &a.roleValidUntilUnlimited, "长期有效")
+							})
+						})
+						ui.Field(c, "备注", func() {
+							ui.TextInput(c.Key("role-remark"), &a.roleRemark).FillWidth()
+						})
+					})
+					ui.Text(c, "菜单权限（勾选模块联动下级与全部可用权限位：查 / 增 / 改 / 删 / 导出 / 导入 / 审核）").FontSize(12).TextColor(portalMuted)
+					if len(menus) == 0 {
+						ui.Text(c, "当前委托链暂无可分配菜单权限").TextColor(portalMuted)
+					} else {
+						menuStates := roleMenuNodeStates(menus, a.roleMenuSelected, a.roleMenuChecks)
+						if a.roleMenuCollapse == nil {
+							a.roleMenuCollapse = collapse.NewGroup(collapse.ModeMultiple, true)
+						}
+						renderMenuRow := func(rowIndex int) {
+							item := menus[rowIndex]
+							ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+								state := uiCheckState(menuStates[rowIndex])
+								nodeBox := ui.CheckboxState(c.Key(fmt.Sprintf("role-menu-node-%d", item.Option.Menu.ID)), &state, strings.Repeat("　", item.Depth)+item.Option.Menu.Name).Disabled(!item.Option.Grantable).Width(210)
+								if nodeBox.Changed() {
+									setRoleMenuSubtree(menus, a.roleMenuSelected, a.roleMenuChecks, rowIndex, state == ui.CheckOn)
+								}
+								for bit, label := range []string{"查", "增", "改", "删", "出", "入", "审"} {
+									bitIndex, bitLabel := bit, label
+									available := roleMenuBitAvailable(item, bitIndex)
+									bitBox := ui.Checkbox(c.Key(fmt.Sprintf("role-menu-%d-%d", item.Option.Menu.ID, bitIndex)), &a.roleMenuChecks[rowIndex][bitIndex], bitLabel).Disabled(!available)
+									if bitBox.Changed() {
+										applyRoleMenuBitChange(menus, a.roleMenuSelected, a.roleMenuChecks, rowIndex)
+									}
+								}
+							})
+						}
+						// 按一级模块分组折叠：一级模块行作面板头部，下级行进内容区。
+						type menuGroup struct {
+							head int
+							rows []int
+						}
+						groups := []menuGroup{}
+						for index, node := range menus {
+							if node.Depth == 0 || len(groups) == 0 {
+								groups = append(groups, menuGroup{head: index})
+							} else {
+								groups[len(groups)-1].rows = append(groups[len(groups)-1].rows, index)
+							}
+						}
+						ui.Column(c).Gap(6).Children(func() {
+							for _, group := range groups {
+								group := group
+								if len(group.rows) == 0 {
+									ui.Column(c).Padding(4, 34).Border(1, portalLine).Radius(5).Children(func() {
+										renderMenuRow(group.head)
+									})
+									continue
+								}
+								key := fmt.Sprintf("role-menu-group-%d", menus[group.head].Option.Menu.ID)
+								a.roleMenuCollapse.PanelWith(c, key, collapse.Options{Border: portalLine, ChevronColor: portalMuted}, func() {
+									renderMenuRow(group.head)
+								}, func() {
+									for _, rowIndex := range group.rows {
+										renderMenuRow(rowIndex)
+									}
+								})
+							}
+						})
+					}
+					if a.roleDataScope == "自定义部门" {
+						departmentStates := roleDepartmentNodeStates(departments, a.roleDepartmentChecks)
+						ui.Text(c, "部门范围（勾选部门联动下级）").FontSize(12).TextColor(portalMuted)
+						ui.Column(c).Gap(5).Padding(8, 10).Border(1, portalLine).Radius(5).Children(func() {
+							for index, node := range departments {
+								rowIndex, item := index, node
+								label := strings.Repeat("　", item.Depth) + item.Option.Department.Name
+								if !item.Option.Available {
+									label += "（仅路径可见）"
+								}
+								state := uiCheckState(departmentStates[rowIndex])
+								box := ui.CheckboxState(c.Key(fmt.Sprintf("role-department-%d", item.Option.Department.ID)), &state, label).Disabled(!item.Option.Available)
+								if box.Changed() {
+									setRoleDepartmentSubtree(departments, a.roleDepartmentChecks, rowIndex, state == ui.CheckOn)
 								}
 							}
 						})
 					}
 				})
-			}
-			if a.roleDataScope == "自定义部门" {
-				departments := []roleDepartmentNode{}
-				flattenRoleDepartments(a.roleOptions.Departments, 0, &departments)
-				ui.Text(c, "部门范围").FontSize(12).TextColor(portalMuted)
-				ui.Column(c).Gap(5).Padding(8, 10).Border(1, portalLine).Radius(5).Children(func() {
-					for index, node := range departments {
-						label := strings.Repeat("　", node.Depth) + node.Option.Department.Name
-						if !node.Option.Available {
-							label += "（仅路径可见）"
-						}
-						ui.Checkbox(c.Key(fmt.Sprintf("role-department-%d", node.Option.Department.ID)), &a.roleDepartmentChecks[index], label).Disabled(!node.Option.Available)
-					}
-				})
-			}
+			})
 			if a.adminLoading {
 				loading.Status(c, "正在加载角色策略…")
 			}
@@ -452,7 +556,6 @@ func (a *App) departmentDialog(c *ui.Context) {
 			}
 			ui.Text(c, title).FontSize(20).Bold()
 			ui.Text(c, "所属项目："+a.projectLabel(a.departmentProjectID)).FontSize(11).TextColor(portalCyan)
-			ui.TextInput(c.Key("department-name"), &a.departmentName).Label("部门名称").FillWidth()
 			parents := []string{"无（一级部门）"}
 			for _, node := range buildDepartmentTree(a.departmentOptions.Departments, a.adminRows, "") {
 				currentParent := node.Department.ID > 0 && departmentOptionLabel(node.Department, node.Depth) == a.departmentParent
@@ -460,9 +563,20 @@ func (a *App) departmentDialog(c *ui.Context) {
 					parents = append(parents, departmentOptionLabel(node.Department, node.Depth))
 				}
 			}
-			ui.Select(c.Key("department-parent"), &a.departmentParent, parents).Label("上级部门").FillWidth()
-			ui.TextInput(c.Key("department-order"), &a.departmentOrder).Label("排序").FillWidth()
-			ui.Select(c.Key("department-status"), &a.departmentStatus, []string{"正常", "停用"}).Label("状态")
+			ui.Form(c, func() {
+				ui.Field(c, "部门名称", func() {
+					ui.TextInput(c.Key("department-name"), &a.departmentName).FillWidth()
+				})
+				ui.Field(c, "上级部门", func() {
+					ui.Select(c.Key("department-parent"), &a.departmentParent, parents).FillWidth()
+				})
+				ui.Field(c, "排序", func() {
+					ui.TextInput(c.Key("department-order"), &a.departmentOrder).FillWidth()
+				})
+				ui.Field(c, "状态", func() {
+					ui.Select(c.Key("department-status"), &a.departmentStatus, []string{"正常", "停用"}).FillWidth()
+				})
+			})
 			if a.adminError != "" {
 				ui.Text(c, a.adminError).TextColor(loginDanger)
 			}

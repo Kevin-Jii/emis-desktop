@@ -32,6 +32,12 @@ func TestNativeAdminLogsAndConfigForm(t *testing.T) {
 	if service.adminCreateCalls != 1 || a.adminFormOpen {
 		t.Fatalf("配置创建失败: calls=%d open=%v", service.adminCreateCalls, a.adminFormOpen)
 	}
+	a.openConfigForm(map[string]any{"config_id": float64(1), "config_name": "平台主题", "config_key": "theme", "config_value": "dark", "config_type": "Y"})
+	a.configKey, a.configValue = "hacked.key", "light"
+	a.submitConfig()
+	if service.adminUpdateCalls != 1 || service.lastAdminValues["configKey"] != "theme" {
+		t.Fatalf("编辑配置不应修改参数键: calls=%d values=%v", service.adminUpdateCalls, service.lastAdminValues)
+	}
 	a.requestDelete("configs", 1, "平台主题")
 	tt.Frame()
 	if !tt.HasText("删除后无法恢复。确定删除“平台主题”吗？") {
@@ -194,9 +200,11 @@ func TestNativeUserManagementProjectScopeAndPasswordSemantics(t *testing.T) {
 	}
 	a.userRoleChecks[1] = true
 	a.userPassword = ""
+	// 编辑用户不允许改工号：即使表单工号被改动，提交仍使用原工号。
+	a.userEmployeeNo = "N999"
 	a.submitUser()
-	if service.adminUpdateCalls != 1 || service.lastAdminValues["roleIds"] != "9,10" || service.lastAdminValues["password"] != "" {
-		t.Fatalf("用户更新或空密码语义错误: calls=%d values=%v", service.adminUpdateCalls, service.lastAdminValues)
+	if service.adminUpdateCalls != 1 || service.lastAdminValues["employeeNo"] != "N001" || service.lastAdminValues["roleIds"] != "9,10" || service.lastAdminValues["password"] != "" {
+		t.Fatalf("用户更新、原工号保留或空密码语义错误: calls=%d values=%v", service.adminUpdateCalls, service.lastAdminValues)
 	}
 
 	a.selectUserProject(3)
@@ -603,11 +611,12 @@ func TestUserProjectAsyncResultsKeepLatestSelection(t *testing.T) {
 func TestNativeDictionaryAndItemsCRUD(t *testing.T) {
 	permissions := api.AdminPermissions{Read: true, Create: true, Update: true, Delete: true}
 	dictionaryRow := map[string]any{"dict_id": float64(5), "dict_name": "患者性别", "dict_type": "PATIENT_SEX", "status": "0", "remark": "通用"}
+	statusRow := map[string]any{"dict_id": float64(6), "dict_name": "启用状态", "dict_type": "STATUS", "status": "0", "remark": ""}
 	itemRow := map[string]any{"dict_code": float64(8), "dict_sort": float64(1), "dict_label": "男", "dict_value": "M", "dict_type": "PATIENT_SEX", "status": "0"}
 	service := &fakeAPI{
 		adminResources: []api.AdminResource{{Key: "dictionaries", Label: "数据字典", Permissions: permissions}, {Key: "dictionary-items", Label: "字典数据", Permissions: permissions}},
 		adminRowsByResource: map[string]api.AdminRows{
-			"dictionaries":     {Rows: []map[string]any{dictionaryRow}, Total: 1},
+			"dictionaries":     {Rows: []map[string]any{dictionaryRow, statusRow}, Total: 2},
 			"dictionary-items": {Rows: []map[string]any{itemRow, {"dict_code": float64(9), "dict_label": "启用", "dict_value": "1", "dict_type": "STATUS", "status": "0"}}, Total: 2},
 		},
 	}
@@ -615,9 +624,26 @@ func TestNativeDictionaryAndItemsCRUD(t *testing.T) {
 	a.async = func(fn func()) { fn() }
 	a.showWorkbench("token", api.User{EmployeeNo: "A001"}, nil, nil)
 	a.openPlatformMenu(api.PortalMenu{ID: 11, GroupName: "系统设置", Name: "数据字典", Path: "/dictionaries"})
-	tt := ui.NewTester(a.View, 1200, 800)
-	if !tt.HasText("患者性别") || !tt.HasText("维护字典数据") || !tt.HasText("新增字典") {
-		t.Fatalf("字典类型列表缺失: %q", tt.Texts())
+	tt := ui.NewTester(a.View, 1440, 900)
+	// 左右两列同屏：左列字典名称、右列自动选中第一条字典的数据项。
+	if !tt.HasText("患者性别") || !tt.HasText("启用状态") || !tt.HasText("新增字典") || !tt.HasText("新增字典数据") || !tt.HasText("男") || len(a.dictionaryItems) != 1 {
+		t.Fatalf("字典双列初始联动错误: %q", tt.Texts())
+	}
+	if a.dictionarySelectedType != "PATIENT_SEX" {
+		t.Fatalf("未自动选中第一条字典: %q", a.dictionarySelectedType)
+	}
+	// 点击左侧另一字典，右侧联动切换数据项。
+	if err := tt.Click("启用状态"); err != nil {
+		t.Fatal(err)
+	}
+	if a.dictionarySelectedType != "STATUS" || len(a.dictionaryItems) != 1 || adminString(a.dictionaryItems[0]["dict_label"]) != "启用" || tt.HasText("男") {
+		t.Fatalf("选中字典后右侧未联动: selected=%q texts=%q", a.dictionarySelectedType, tt.Texts())
+	}
+	if err := tt.Click("患者性别"); err != nil {
+		t.Fatal(err)
+	}
+	if a.dictionarySelectedType != "PATIENT_SEX" || !tt.HasText("男") {
+		t.Fatalf("切回字典后右侧未联动: selected=%q texts=%q", a.dictionarySelectedType, tt.Texts())
 	}
 
 	a.openDictionaryForm("dictionaries", nil)
@@ -627,9 +653,9 @@ func TestNativeDictionaryAndItemsCRUD(t *testing.T) {
 		t.Fatalf("字典创建错误: calls=%d resource=%q values=%v", service.adminCreateCalls, service.lastAdminResource, service.lastAdminValues)
 	}
 	a.openDictionaryForm("dictionaries", dictionaryRow)
-	a.dictionaryName = "患者性别选项"
+	a.dictionaryName, a.dictionaryType = "患者性别选项", "HACKED_TYPE"
 	a.submitDictionary()
-	if service.adminUpdateCalls != 1 || service.lastAdminResource != "dictionaries" || service.lastAdminID != 5 {
+	if service.adminUpdateCalls != 1 || service.lastAdminResource != "dictionaries" || service.lastAdminID != 5 || service.lastAdminValues["dictType"] != "PATIENT_SEX" {
 		t.Fatalf("字典更新错误: calls=%d resource=%q id=%d", service.adminUpdateCalls, service.lastAdminResource, service.lastAdminID)
 	}
 	a.requestDelete("dictionaries", 5, "患者性别")
@@ -640,7 +666,7 @@ func TestNativeDictionaryAndItemsCRUD(t *testing.T) {
 
 	a.openDictionaryItems("PATIENT_SEX")
 	tt.Frame()
-	if !tt.HasText("字典类型：PATIENT_SEX") || !tt.HasText("男") || tt.HasText("启用") || !tt.HasText("新增字典数据") || !tt.HasText("返回字典类型") {
+	if !tt.HasText("患者性别 · PATIENT_SEX") || !tt.HasText("男") || len(a.dictionaryItems) != 1 || !tt.HasText("新增字典数据") {
 		t.Fatalf("字典数据筛选列表错误: %q", tt.Texts())
 	}
 	a.openDictionaryForm("dictionary-items", nil)
@@ -653,9 +679,9 @@ func TestNativeDictionaryAndItemsCRUD(t *testing.T) {
 		t.Fatalf("字典数据创建错误: calls=%d resource=%q values=%v", service.adminCreateCalls, service.lastAdminResource, service.lastAdminValues)
 	}
 	a.openDictionaryForm("dictionary-items", itemRow)
-	a.dictionaryLabel = "男性"
+	a.dictionaryLabel, a.dictionaryType = "男性", "HACKED_TYPE"
 	a.submitDictionary()
-	if service.adminUpdateCalls != 2 || service.lastAdminResource != "dictionary-items" || service.lastAdminID != 8 {
+	if service.adminUpdateCalls != 2 || service.lastAdminResource != "dictionary-items" || service.lastAdminID != 8 || service.lastAdminValues["dictType"] != "PATIENT_SEX" {
 		t.Fatalf("字典数据更新错误: calls=%d resource=%q id=%d", service.adminUpdateCalls, service.lastAdminResource, service.lastAdminID)
 	}
 	a.requestDelete("dictionary-items", 8, "男")

@@ -70,7 +70,7 @@ func TestEmbeddedCatalogContainsDesktopIcons(t *testing.T) {
 		LayoutDashboard, LayoutGrid, Building2, ClipboardList, ListTree, Users, ShieldCheck,
 		Network, BookOpen, LibraryBig, Stethoscope, BookHeart, PillBottle, FolderOpen,
 		SlidersHorizontal, ScrollText, Sun, Moon, Bell, ChevronsRight, Check,
-		Activity, Database, Wifi,
+		Activity, Database, Wifi, Eye, EyeOff,
 	} {
 		if _, err := Lookup(string(name)); err != nil {
 			t.Fatalf("%s: %v", name, err)

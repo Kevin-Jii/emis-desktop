@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"emis-desktop/internal/api"
+	"emis-desktop/internal/collapse"
 )
 
 func (a *App) loadDepartmentsAdmin() {
@@ -139,6 +140,357 @@ func flattenRoleDepartments(nodes []api.RoleDepartmentOption, depth int, result 
 	}
 }
 
+// roleCheckState 是角色表单树节点的三态：未选、半选、全选。由勾选数据
+// 推导，不单独存状态；视图层映射为 ui.CheckState 显示。
+type roleCheckState uint8
+
+const (
+	roleCheckOff roleCheckState = iota
+	roleCheckMixed
+	roleCheckOn
+)
+
+// roleMenuBitCount 是菜单权限位个数：查、增、改、删、导出、导入、审核。
+const roleMenuBitCount = 7
+
+// roleSubtreeRange 返回扁平化树中 index 节点子树的 [start, end) 区间：
+// 子孙是紧随其后、深度更大的连续节点。
+func roleSubtreeRange[T any](nodes []T, index int, depth func(T) int) (int, int) {
+	end := index + 1
+	for end < len(nodes) && depth(nodes[end]) > depth(nodes[index]) {
+		end++
+	}
+	return index, end
+}
+
+// roleAncestorIndexes 返回 index 的祖先下标，由近到远。
+func roleAncestorIndexes[T any](nodes []T, index int, depth func(T) int) []int {
+	ancestors := []int{}
+	want := depth(nodes[index]) - 1
+	for i := index - 1; i >= 0 && want >= 0; i-- {
+		if depth(nodes[i]) == want {
+			ancestors = append(ancestors, i)
+			want--
+		}
+	}
+	return ancestors
+}
+
+// roleParentIndexes 返回每个节点的父下标，根节点为 -1。
+func roleParentIndexes[T any](nodes []T, depth func(T) int) []int {
+	parents := make([]int, len(nodes))
+	stack := []int{}
+	for i, node := range nodes {
+		for len(stack) > 0 && depth(nodes[stack[len(stack)-1]]) >= depth(node) {
+			stack = stack[:len(stack)-1]
+		}
+		parents[i] = -1
+		if len(stack) > 0 {
+			parents[i] = stack[len(stack)-1]
+		}
+		stack = append(stack, i)
+	}
+	return parents
+}
+
+func roleMenuDepth(node roleMenuNode) int { return node.Depth }
+
+func roleDepartmentDepth(node roleDepartmentNode) int { return node.Depth }
+
+// roleMenuBitAvailable 报告某权限位当前可否勾选：节点可授予、非目录/按钮
+// 类型（M/F 无权限位）、且在委托链可用掩码内。
+func roleMenuBitAvailable(node roleMenuNode, bit int) bool {
+	return node.Option.Grantable && node.Option.Menu.MenuType != "M" && node.Option.Menu.MenuType != "F" &&
+		bit >= 0 && bit < roleMenuBitCount && node.Option.AvailableMask&(1<<bit) != 0
+}
+
+func roleMenuSelectedAt(selected []bool, index int) bool {
+	return index >= 0 && index < len(selected) && selected[index]
+}
+
+func roleMenuBitAt(checks [][]bool, index, bit int) bool {
+	return index >= 0 && index < len(checks) && bit >= 0 && bit < len(checks[index]) && checks[index][bit]
+}
+
+// roleMenuNodeStates 推导每个菜单节点的三态：全选要求本节点已选、可用
+// 权限位全勾、且可授予的下级全部全选；只要本节点、任一权限位或任一下级
+// 有选中即至少半选。不可授予的下级不参与“全选”判定（用户改不了它），
+// 但它已选时仍让上级显示半选，如实反映已有授权。
+func roleMenuNodeStates(nodes []roleMenuNode, selected []bool, checks [][]bool) []roleCheckState {
+	states := make([]roleCheckState, len(nodes))
+	descendantAny := make([]bool, len(nodes))
+	grantableChildrenFull := make([]bool, len(nodes))
+	for i := range grantableChildrenFull {
+		grantableChildrenFull[i] = true
+	}
+	parents := roleParentIndexes(nodes, roleMenuDepth)
+	for i := len(nodes) - 1; i >= 0; i-- {
+		available, checkedAvailable, anyBit := 0, 0, false
+		for bit := range roleMenuBitCount {
+			if roleMenuBitAvailable(nodes[i], bit) {
+				available++
+				if roleMenuBitAt(checks, i, bit) {
+					checkedAvailable++
+				}
+			}
+			if roleMenuBitAt(checks, i, bit) {
+				anyBit = true
+			}
+		}
+		any := roleMenuSelectedAt(selected, i) || anyBit || descendantAny[i]
+		full := roleMenuSelectedAt(selected, i) && checkedAvailable == available && grantableChildrenFull[i]
+		switch {
+		case full:
+			states[i] = roleCheckOn
+		case any:
+			states[i] = roleCheckMixed
+		default:
+			states[i] = roleCheckOff
+		}
+		if parent := parents[i]; parent >= 0 {
+			descendantAny[parent] = descendantAny[parent] || any
+			if nodes[i].Option.Grantable && !full {
+				grantableChildrenFull[parent] = false
+			}
+		}
+	}
+	return states
+}
+
+// setRoleMenuSubtree 勾选或取消一个菜单节点及其全部下级：勾选时本行与
+// 下级节点的可用权限位全勾，取消时权限位全清。不可授予的节点不触碰
+// （保留已有授权原样，界面上也不可改）。勾选后祖先目录一并选中，保证
+// 目录授权（mask=0）随下级生成；取消后若祖先再无选中下级与权限位，
+// 祖先一并取消。
+func setRoleMenuSubtree(nodes []roleMenuNode, selected []bool, checks [][]bool, index int, on bool) {
+	if index < 0 || index >= len(nodes) {
+		return
+	}
+	start, end := roleSubtreeRange(nodes, index, roleMenuDepth)
+	for i := start; i < end; i++ {
+		if !nodes[i].Option.Grantable {
+			continue
+		}
+		if i < len(selected) {
+			selected[i] = on
+		}
+		if i < len(checks) {
+			for bit := range roleMenuBitCount {
+				if bit >= len(checks[i]) {
+					continue
+				}
+				if on {
+					if roleMenuBitAvailable(nodes[i], bit) {
+						checks[i][bit] = true
+					}
+				} else {
+					checks[i][bit] = false
+				}
+			}
+		}
+	}
+	if on {
+		for _, ancestor := range roleAncestorIndexes(nodes, index, roleMenuDepth) {
+			if nodes[ancestor].Option.Grantable && ancestor < len(selected) {
+				selected[ancestor] = true
+			}
+		}
+		return
+	}
+	deselectEmptyRoleMenuAncestors(nodes, selected, checks, index)
+}
+
+// applyRoleMenuBitChange 在手动勾/取消一个权限位（位本身已由控件翻转）
+// 后同步节点选中：任一位勾选则本节点与祖先选中；位全取消且无下级选中
+// 则本节点取消，祖先同理逐级回收。
+func applyRoleMenuBitChange(nodes []roleMenuNode, selected []bool, checks [][]bool, index int) {
+	if index < 0 || index >= len(nodes) || !nodes[index].Option.Grantable {
+		return
+	}
+	anyBit := false
+	for bit := range roleMenuBitCount {
+		if roleMenuBitAt(checks, index, bit) {
+			anyBit = true
+		}
+	}
+	if anyBit {
+		if index < len(selected) {
+			selected[index] = true
+		}
+		for _, ancestor := range roleAncestorIndexes(nodes, index, roleMenuDepth) {
+			if nodes[ancestor].Option.Grantable && ancestor < len(selected) {
+				selected[ancestor] = true
+			}
+		}
+		return
+	}
+	if !roleMenuHasSelectedDescendant(nodes, selected, index) && index < len(selected) {
+		selected[index] = false
+	}
+	deselectEmptyRoleMenuAncestors(nodes, selected, checks, index)
+}
+
+func roleMenuHasSelectedDescendant(nodes []roleMenuNode, selected []bool, index int) bool {
+	start, end := roleSubtreeRange(nodes, index, roleMenuDepth)
+	for i := start + 1; i < end; i++ {
+		if roleMenuSelectedAt(selected, i) {
+			return true
+		}
+	}
+	return false
+}
+
+// deselectEmptyRoleMenuAncestors 逐级取消已无权限位、无选中下级的祖先；
+// 不可授予的祖先不触碰。
+func deselectEmptyRoleMenuAncestors(nodes []roleMenuNode, selected []bool, checks [][]bool, index int) {
+	for _, ancestor := range roleAncestorIndexes(nodes, index, roleMenuDepth) {
+		if !nodes[ancestor].Option.Grantable || ancestor >= len(selected) || !selected[ancestor] {
+			continue
+		}
+		anyBit := false
+		for bit := range roleMenuBitCount {
+			if roleMenuBitAt(checks, ancestor, bit) {
+				anyBit = true
+			}
+		}
+		if !anyBit && !roleMenuHasSelectedDescendant(nodes, selected, ancestor) {
+			selected[ancestor] = false
+		}
+	}
+}
+
+// roleDepartmentNodeStates 推导部门范围节点的三态，语义同菜单树：
+// Available=false 的仅路径节点不参与上级“全选”判定。
+func roleDepartmentNodeStates(nodes []roleDepartmentNode, checks []bool) []roleCheckState {
+	states := make([]roleCheckState, len(nodes))
+	descendantAny := make([]bool, len(nodes))
+	availableChildrenFull := make([]bool, len(nodes))
+	for i := range availableChildrenFull {
+		availableChildrenFull[i] = true
+	}
+	parents := roleParentIndexes(nodes, roleDepartmentDepth)
+	for i := len(nodes) - 1; i >= 0; i-- {
+		checked := i < len(checks) && checks[i]
+		any := checked || descendantAny[i]
+		full := checked && availableChildrenFull[i]
+		switch {
+		case full:
+			states[i] = roleCheckOn
+		case any:
+			states[i] = roleCheckMixed
+		default:
+			states[i] = roleCheckOff
+		}
+		if parent := parents[i]; parent >= 0 {
+			descendantAny[parent] = descendantAny[parent] || any
+			if nodes[i].Option.Available && !full {
+				availableChildrenFull[parent] = false
+			}
+		}
+	}
+	return states
+}
+
+// setRoleDepartmentSubtree 勾选或取消一个部门及其全部下级，父子联动语义
+// 同菜单树；Available=false 的仅路径节点跳过不勾、也不取消（提交时本就
+// 不生成其部门 ID）。勾选下级时可用的祖先一并选中，取消到祖先无可用
+// 选中下级时祖先一并取消。
+func setRoleDepartmentSubtree(nodes []roleDepartmentNode, checks []bool, index int, on bool) {
+	if index < 0 || index >= len(nodes) {
+		return
+	}
+	start, end := roleSubtreeRange(nodes, index, roleDepartmentDepth)
+	for i := start; i < end; i++ {
+		if nodes[i].Option.Available && i < len(checks) {
+			checks[i] = on
+		}
+	}
+	ancestors := roleAncestorIndexes(nodes, index, roleDepartmentDepth)
+	if on {
+		for _, ancestor := range ancestors {
+			if nodes[ancestor].Option.Available && ancestor < len(checks) {
+				checks[ancestor] = true
+			}
+		}
+		return
+	}
+	for _, ancestor := range ancestors {
+		if !nodes[ancestor].Option.Available || ancestor >= len(checks) || !checks[ancestor] {
+			continue
+		}
+		ancestorStart, ancestorEnd := roleSubtreeRange(nodes, ancestor, roleDepartmentDepth)
+		anyAvailable := false
+		for i := ancestorStart + 1; i < ancestorEnd; i++ {
+			if nodes[i].Option.Available && i < len(checks) && checks[i] {
+				anyAvailable = true
+			}
+		}
+		if !anyAvailable {
+			checks[ancestor] = false
+		}
+	}
+}
+
+// ensureRoleCheckSizes 把勾选切片补齐到当前树节点数，防止选项刷新后
+// 视图按下标访问越界；已有勾选保留。
+func (a *App) ensureRoleCheckSizes(menuCount, departmentCount int) {
+	for len(a.roleMenuSelected) < menuCount {
+		a.roleMenuSelected = append(a.roleMenuSelected, false)
+	}
+	for len(a.roleMenuChecks) < menuCount {
+		a.roleMenuChecks = append(a.roleMenuChecks, make([]bool, roleMenuBitCount))
+	}
+	for i := range a.roleMenuChecks {
+		for len(a.roleMenuChecks[i]) < roleMenuBitCount {
+			a.roleMenuChecks[i] = append(a.roleMenuChecks[i], false)
+		}
+	}
+	for len(a.roleDepartmentChecks) < departmentCount {
+		a.roleDepartmentChecks = append(a.roleDepartmentChecks, false)
+	}
+}
+
+// roleValidTimeLayout 是角色生效/失效时间提交后端的格式。
+const roleValidTimeLayout = "2006-01-02T15:04"
+
+// parseRoleValidTime 解析后端 validFrom/validUntil 字符串，返回选择器
+// 时间与是否不限制：空串或无法解析一律按不限制处理（选择器停在
+// fallback，用户取消勾选“不限制/长期有效”即可改），解析容忍带秒、
+// 空格分隔、纯日期与 RFC3339 等历史格式。
+func parseRoleValidTime(value string, fallback time.Time) (time.Time, bool) {
+	if fallback.IsZero() {
+		fallback = time.Now()
+	}
+	fallback = fallback.Truncate(time.Minute)
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return fallback, true
+	}
+	for _, layout := range []string{roleValidTimeLayout, "2006-01-02T15:04:05", "2006-01-02 15:04", "2006-01-02 15:04:05", "2006-01-02", time.RFC3339} {
+		if parsed, err := time.ParseInLocation(layout, value, time.Local); err == nil {
+			return parsed.Truncate(time.Minute), false
+		}
+	}
+	return fallback, true
+}
+
+// formatRoleValidTime 把选择器时间格式化回后端字符串；不限制时传空串，
+// 表示立即生效/长期有效。
+func formatRoleValidTime(value time.Time, unlimited bool) string {
+	if unlimited {
+		return ""
+	}
+	return value.Format(roleValidTimeLayout)
+}
+
+// roleFormNow 返回角色表单日期选择器的默认停靠时间（当前时刻，截到分钟）。
+func (a *App) roleFormNow() time.Time {
+	if a.now != nil {
+		return a.now().Truncate(time.Minute)
+	}
+	return time.Now().Truncate(time.Minute)
+}
+
 func roleParentLabel(role api.RolePolicyRole) string {
 	return fmt.Sprintf("%s（%s / #%d）", role.Name, role.Key, role.ID)
 }
@@ -146,14 +498,19 @@ func roleParentLabel(role api.RolePolicyRole) string {
 func (a *App) resetRoleForm() {
 	a.adminEditingID = 0
 	a.roleName, a.roleKey, a.roleParent = "", "", ""
+	a.roleOriginalName = ""
+	a.roleMenuCollapse = collapse.NewGroup(collapse.ModeMultiple, true)
 	a.roleCanDelegate, a.roleDataScope = false, "本部门"
-	a.roleValidFrom, a.roleValidUntil, a.roleStatus, a.roleRemark = "", "", "正常", ""
+	now := a.roleFormNow()
+	a.roleValidFrom, a.roleValidFromUnlimited = now, true
+	a.roleValidUntil, a.roleValidUntilUnlimited = now, true
+	a.roleStatus, a.roleRemark = "正常", ""
 	menus := []roleMenuNode{}
 	flattenRoleMenus(a.roleOptions.MenuTree, 0, &menus)
 	a.roleMenuSelected = make([]bool, len(menus))
 	a.roleMenuChecks = make([][]bool, len(menus))
 	for index := range menus {
-		a.roleMenuChecks[index] = make([]bool, 7)
+		a.roleMenuChecks[index] = make([]bool, roleMenuBitCount)
 	}
 	departments := []roleDepartmentNode{}
 	flattenRoleDepartments(a.roleOptions.Departments, 0, &departments)
@@ -184,8 +541,10 @@ func (a *App) openRoleForm(roleID int64) {
 			}
 			a.adminEditingID = policy.Role.ID
 			a.roleName, a.roleKey = policy.Role.Name, policy.Role.Key
+			a.roleOriginalName = policy.Role.Name
 			a.roleCanDelegate, a.roleDataScope = policy.Role.CanDelegate, roleDataScopeLabel(policy.Role.DataScope)
-			a.roleValidFrom, a.roleValidUntil = policy.Role.ValidFrom, policy.Role.ValidUntil
+			a.roleValidFrom, a.roleValidFromUnlimited = parseRoleValidTime(policy.Role.ValidFrom, a.roleFormNow())
+			a.roleValidUntil, a.roleValidUntilUnlimited = parseRoleValidTime(policy.Role.ValidUntil, a.roleFormNow())
 			a.roleStatus, a.roleRemark = dictionaryStatusLabel(policy.Role.Status), policy.Role.Remark
 			for _, parent := range a.roleOptions.ParentRoles {
 				if parent.ID == policy.Role.ParentRoleID {
@@ -201,7 +560,7 @@ func (a *App) openRoleForm(roleID int64) {
 			for index, node := range menus {
 				mask, selected := grants[node.Option.Menu.ID]
 				a.roleMenuSelected[index] = selected
-				for bit := range 7 {
+				for bit := range roleMenuBitCount {
 					a.roleMenuChecks[index][bit] = mask&(1<<bit) != 0
 				}
 			}
@@ -253,6 +612,10 @@ func (a *App) submitRole() {
 		return
 	}
 	name := strings.TrimSpace(a.roleName)
+	if a.adminEditingID > 0 && a.roleOriginalName != "" {
+		// 编辑角色不允许改名：提交始终使用加载策略时的原名称。
+		name = a.roleOriginalName
+	}
 	if a.roleProjectID <= 0 || name == "" {
 		a.adminError = "项目和角色名称不能为空"
 		return
@@ -268,7 +631,7 @@ func (a *App) submitRole() {
 	menuGrants := make([]string, 0)
 	for index, node := range menus {
 		mask := uint64(0)
-		for bit := range 7 {
+		for bit := range roleMenuBitCount {
 			if index < len(a.roleMenuChecks) && bit < len(a.roleMenuChecks[index]) && a.roleMenuChecks[index][bit] {
 				mask |= 1 << bit
 			}
@@ -285,12 +648,16 @@ func (a *App) submitRole() {
 			departmentIDs = append(departmentIDs, strconv.FormatInt(node.Option.Department.ID, 10))
 		}
 	}
+	if !a.roleValidFromUnlimited && !a.roleValidUntilUnlimited && a.roleValidUntil.Before(a.roleValidFrom) {
+		a.adminError = "失效时间不能早于生效时间"
+		return
+	}
 	dataScope := roleDataScopeValue(a.roleDataScope)
 	status := "0"
 	if a.roleStatus == "停用" {
 		status = "1"
 	}
-	values := map[string]string{"projectId": strconv.FormatInt(a.roleProjectID, 10), "roleName": name, "roleKey": strings.TrimSpace(a.roleKey), "parentRoleId": strconv.FormatInt(parentID, 10), "canDelegate": strconv.FormatBool(a.roleCanDelegate), "dataScope": dataScope, "validFrom": strings.TrimSpace(a.roleValidFrom), "validUntil": strings.TrimSpace(a.roleValidUntil), "status": status, "remark": strings.TrimSpace(a.roleRemark), "menuGrants": strings.Join(menuGrants, ","), "departmentIds": strings.Join(departmentIDs, ",")}
+	values := map[string]string{"projectId": strconv.FormatInt(a.roleProjectID, 10), "roleName": name, "roleKey": strings.TrimSpace(a.roleKey), "parentRoleId": strconv.FormatInt(parentID, 10), "canDelegate": strconv.FormatBool(a.roleCanDelegate), "dataScope": dataScope, "validFrom": formatRoleValidTime(a.roleValidFrom, a.roleValidFromUnlimited), "validUntil": formatRoleValidTime(a.roleValidUntil, a.roleValidUntilUnlimited), "status": status, "remark": strings.TrimSpace(a.roleRemark), "menuGrants": strings.Join(menuGrants, ","), "departmentIds": strings.Join(departmentIDs, ",")}
 	id, token, projectID := a.adminEditingID, a.token, a.roleProjectID
 	a.adminLoadID++
 	mutationID, path := a.adminLoadID, a.activeMenu.Path
@@ -314,6 +681,7 @@ func (a *App) submitRole() {
 				return
 			}
 			a.roleFormOpen = false
+			a.messageSuccess("角色保存成功")
 			a.loadRolesAdmin()
 		})
 	})
@@ -322,6 +690,7 @@ func (a *App) submitRole() {
 func (a *App) openUserForm(row map[string]any) {
 	a.userFormOpen, a.adminEditingID = true, 0
 	a.userEmployeeNo, a.userRealName, a.userDepartment = "", "", ""
+	a.userOriginalEmployeeNo = ""
 	a.userPhone, a.userEmail, a.userStatus, a.userPassword = "", "", "正常", ""
 	a.userRoleChecks = make([]bool, len(a.userOptions.Roles))
 	if row == nil {
@@ -329,6 +698,7 @@ func (a *App) openUserForm(row map[string]any) {
 	}
 	a.adminEditingID = adminInt64(row["user_id"])
 	a.userEmployeeNo, a.userRealName = adminString(row["employee_no"]), adminString(row["real_name"])
+	a.userOriginalEmployeeNo = a.userEmployeeNo
 	a.userPhone, a.userEmail = adminString(row["phonenumber"]), adminString(row["email"])
 	a.userStatus = dictionaryStatusLabel(row["status"])
 	deptID := adminInt64(row["dept_id"])
@@ -353,6 +723,10 @@ func (a *App) submitUser() {
 		return
 	}
 	employeeNo, realName := strings.TrimSpace(a.userEmployeeNo), strings.TrimSpace(a.userRealName)
+	if a.adminEditingID > 0 && a.userOriginalEmployeeNo != "" {
+		// 编辑用户不允许改工号：提交始终使用打开表单时的原工号。
+		employeeNo = strings.TrimSpace(a.userOriginalEmployeeNo)
+	}
 	if a.userProjectID <= 0 || employeeNo == "" || realName == "" || a.userDepartment == "" {
 		a.adminError = "项目、工号、姓名和部门不能为空"
 		return
@@ -401,6 +775,7 @@ func (a *App) submitUser() {
 				return
 			}
 			a.userPassword, a.userFormOpen = "", false
+			a.messageSuccess("用户保存成功")
 			a.loadUsersAdmin()
 		})
 	})
@@ -489,6 +864,7 @@ func (a *App) submitDepartment() {
 				return
 			}
 			a.departmentFormOpen = false
+			a.messageSuccess("部门保存成功")
 			a.loadDepartmentsAdmin()
 		})
 	})

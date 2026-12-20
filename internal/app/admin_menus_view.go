@@ -245,55 +245,70 @@ func (a *App) projectMenusAdminView(c *ui.Context) {
 
 func (a *App) projectMenuDialog(c *ui.Context) {
 	ui.Modal(c, &a.menuFormOpen, func() {
-		ui.Scroll(c.Key("project-menu-form-scroll")).Width(620).MaxHeight(560).Children(func() {
-			ui.Column(c).Width(620).Gap(10).Padding(4, 2).Children(func() {
-				title := "新增菜单"
-				if a.menuEditingID > 0 {
-					title = "编辑菜单"
-				}
-				ui.Text(c, title).FontSize(20).Bold()
-				ui.Text(c, "按类型填写对应字段；完整权限码由后端按“项目 ID : 模块编码 : 权限位/按钮编码”生成。").FontSize(11).TextColor(portalMuted)
-				ui.TextInput(c.Key("menu-name"), &a.menuName).Label("菜单名称").Placeholder("例如：患者列表").FillWidth()
-				parents := []string{"无（根节点）"}
-				for _, node := range projectMenuParentCandidates(a.menuOptions.Menus, a.menuEditingID) {
-					parents = append(parents, strings.Repeat("　", node.Depth)+menuFormParentLabel(node.Menu))
-				}
-				ui.Select(c.Key("menu-parent"), &a.menuParent, parents).Label("上级菜单").FillWidth()
-				typeLabel := projectMenuTypeLabel(a.menuType)
-				ui.Row(c).Gap(10).Children(func() {
-					ui.Select(c.Key("menu-type"), &typeLabel, []string{"目录（M）", "菜单（C）", "按钮（F）"}).Label("类型").Grow(1)
-					ui.TextInput(c.Key("menu-module"), &a.menuModule).Label("模块编码").Placeholder("例如：PATIENT").Grow(1)
-				})
-				if code := projectMenuTypeCode(typeLabel); code != "" {
-					a.menuType = code
-				}
-				ui.Text(c, "目录用于分组，菜单对应页面路由，按钮对应权限动作。").FontSize(11).TextColor(portalMuted)
-				if a.menuType == "F" {
-					ui.TextInput(c.Key("menu-action"), &a.menuAction).Label("自定义动作编码").Placeholder("按钮类型，例如：PRINT").FillWidth()
-				}
-				ui.Row(c).Gap(10).Children(func() {
-					ui.TextInput(c.Key("menu-path"), &a.menuPath).Label("路径").Placeholder("例如：patients").Grow(1)
-					ui.TextInput(c.Key("menu-component"), &a.menuComponent).Label("组件").Placeholder("例如：menu-patient/list").Grow(1)
-				})
-				ui.Row(c).Gap(10).Children(func() {
-					ui.TextInput(c.Key("menu-icon"), &a.menuIcon).Label("图标").Placeholder("可选，例如：User").Grow(1)
-					ui.TextInput(c.Key("menu-order"), &a.menuOrder).Label("排序").Placeholder("数字越小越靠前，例如：10").Grow(1)
-				})
-				ui.Row(c).Gap(10).Children(func() {
-					ui.Select(c.Key("menu-visible"), &a.menuVisible, []string{"显示", "隐藏"}).Label("可见性").Grow(1)
-					ui.Select(c.Key("menu-status"), &a.menuStatus, []string{"正常", "停用"}).Label("状态").Grow(1)
-				})
-				if a.menuError != "" {
-					ui.Text(c, a.menuError).TextColor(loginDanger)
-				}
-				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if ui.Button(c, "取消").Clicked() {
-						a.menuFormOpen = false
+		ui.Column(c).Width(620).Gap(10).Children(func() {
+			title := "新增菜单"
+			if a.menuEditingID > 0 {
+				title = "编辑菜单"
+			}
+			ui.Text(c, title).FontSize(20).Bold()
+			ui.Text(c, "按类型填写对应字段；完整权限码由后端按“项目 ID : 模块编码 : 权限位/按钮编码”生成。").FontSize(11).TextColor(portalMuted)
+			ui.Scroll(c.Key("project-menu-form-scroll")).MaxHeight(560).FillWidth().Children(func() {
+				ui.Form(c, func() {
+					ui.Field(c, "菜单名称", func() {
+						ui.TextInput(c.Key("menu-name"), &a.menuName).Placeholder("例如：患者列表").FillWidth()
+					})
+					parents := []string{"无（根节点）"}
+					for _, node := range projectMenuParentCandidates(a.menuOptions.Menus, a.menuEditingID) {
+						parents = append(parents, strings.Repeat("　", node.Depth)+menuFormParentLabel(node.Menu))
 					}
-					if ui.PrimaryButton(c, "保存菜单").Disabled(a.menuLoading).Clicked() {
-						a.submitProjectMenu()
+					ui.Field(c, "上级菜单", func() {
+						ui.Select(c.Key("menu-parent"), &a.menuParent, parents).FillWidth()
+					})
+					typeLabel := projectMenuTypeLabel(a.menuType)
+					ui.Field(c, "类型", func() {
+						ui.Select(c.Key("menu-type"), &typeLabel, []string{"目录（M）", "菜单（C）", "按钮（F）"}).FillWidth()
+					}).Description("目录用于分组，菜单对应页面路由，按钮对应权限动作。")
+					if code := projectMenuTypeCode(typeLabel); code != "" {
+						a.menuType = code
 					}
+					ui.Field(c, "模块编码", func() {
+						ui.TextInput(c.Key("menu-module"), &a.menuModule).Placeholder("例如：PATIENT").FillWidth()
+					})
+					if a.menuType == "F" {
+						ui.Field(c, "自定义动作编码", func() {
+							ui.TextInput(c.Key("menu-action"), &a.menuAction).Placeholder("按钮类型，例如：PRINT").FillWidth()
+						})
+					}
+					ui.Field(c, "路径", func() {
+						ui.TextInput(c.Key("menu-path"), &a.menuPath).Placeholder("例如：patients").FillWidth()
+					})
+					ui.Field(c, "组件", func() {
+						ui.TextInput(c.Key("menu-component"), &a.menuComponent).Placeholder("例如：menu-patient/list").FillWidth()
+					})
+					ui.Field(c, "图标", func() {
+						ui.TextInput(c.Key("menu-icon"), &a.menuIcon).Placeholder("可选，例如：User").FillWidth()
+					})
+					ui.Field(c, "排序", func() {
+						ui.TextInput(c.Key("menu-order"), &a.menuOrder).Placeholder("数字越小越靠前，例如：10").FillWidth()
+					})
+					ui.Field(c, "可见性", func() {
+						ui.Select(c.Key("menu-visible"), &a.menuVisible, []string{"显示", "隐藏"}).FillWidth()
+					})
+					ui.Field(c, "状态", func() {
+						ui.Select(c.Key("menu-status"), &a.menuStatus, []string{"正常", "停用"}).FillWidth()
+					})
 				})
+			})
+			if a.menuError != "" {
+				ui.Text(c, a.menuError).TextColor(loginDanger)
+			}
+			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
+				if ui.Button(c, "取消").Clicked() {
+					a.menuFormOpen = false
+				}
+				if ui.PrimaryButton(c, "保存菜单").Disabled(a.menuLoading).Clicked() {
+					a.submitProjectMenu()
+				}
 			})
 		})
 	})

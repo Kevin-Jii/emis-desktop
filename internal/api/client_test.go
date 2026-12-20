@@ -652,6 +652,7 @@ func TestKnowledgeBaseManagementClientRoutes(t *testing.T) {
 func TestPlatformFileClientListUploadAndQuarantine(t *testing.T) {
 	var sawList, sawIntent, sawUpload, sawComplete, sawDownload, sawQuarantine bool
 	var uploadToken, ifMatch string
+	var progressSent, progressTotal int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer secret" {
 			t.Fatalf("缺少 Bearer 认证头: %s", r.URL.Path)
@@ -706,7 +707,10 @@ func TestPlatformFileClientListUploadAndQuarantine(t *testing.T) {
 	if err != nil || intent.File.ID != 21 || intent.UploadToken != "upload-secret" {
 		t.Fatalf("上传意图错误: %#v %v", intent, err)
 	}
-	_, err = client.UploadPlatformFileContent(context.Background(), "secret", "upload-secret", 2, 21, strings.NewReader("pdf-body"), 8)
+	_, err = client.UploadPlatformFileContent(context.Background(), "secret", "upload-secret", 2, 21, strings.NewReader("pdf-body"), 8, func(sent, total int64) { progressSent, progressTotal = sent, total })
+	if progressSent != 8 || progressTotal != 8 {
+		t.Fatalf("上传进度回调错误: sent=%d total=%d", progressSent, progressTotal)
+	}
 	if err != nil || uploadToken != "upload-secret" {
 		t.Fatalf("上传内容错误: token=%q err=%v", uploadToken, err)
 	}
@@ -724,5 +728,34 @@ func TestPlatformFileClientListUploadAndQuarantine(t *testing.T) {
 	}
 	if !sawList || !sawIntent || !sawUpload || !sawComplete || !sawDownload || !sawQuarantine {
 		t.Fatal("文件路由覆盖不完整")
+	}
+}
+
+func TestNormalizeAndSetBaseURL(t *testing.T) {
+	for raw, want := range map[string]string{
+		"127.0.0.1:8921":            "http://127.0.0.1:8921",
+		" http://127.0.0.1:8921/ ":  "http://127.0.0.1:8921",
+		"https://example.com/emis/": "https://example.com/emis",
+		"example.com:18921":         "http://example.com:18921",
+	} {
+		got, err := NormalizeBaseURL(raw)
+		if err != nil || got != want {
+			t.Fatalf("NormalizeBaseURL(%q) = %q, %v; want %q", raw, got, err, want)
+		}
+	}
+	for _, raw := range []string{"", "ftp://example.com", "http://", "http://example.com/?x=1", "http://user@example.com", "exa mple.com"} {
+		if _, err := NormalizeBaseURL(raw); err == nil {
+			t.Fatalf("NormalizeBaseURL(%q) 应报错", raw)
+		}
+	}
+	client, err := NewClient("127.0.0.1:8921", nil)
+	if err != nil || client.BaseURL() != "http://127.0.0.1:8921" {
+		t.Fatalf("NewClient 规范化错误: %v %q", err, client.BaseURL())
+	}
+	if err := client.SetBaseURL("https://example.com:18921/"); err != nil || client.BaseURL() != "https://example.com:18921" {
+		t.Fatalf("SetBaseURL 错误: %v %q", err, client.BaseURL())
+	}
+	if err := client.SetBaseURL("ftp://example.com"); err == nil || client.BaseURL() != "https://example.com:18921" {
+		t.Fatalf("SetBaseURL 无效地址不应切换: %v %q", err, client.BaseURL())
 	}
 }

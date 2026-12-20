@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -10,10 +11,55 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+type rememberedCredentials struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	APIURL   string `json:"apiUrl,omitempty"`
+}
+
+// loadRememberedCredentials 从系统安全存储读记住的账号密码，失败按未记住处理。
+func (a *App) loadRememberedCredentials() rememberedCredentials {
+	raw, err := a.secrets.Get(rememberedCredentialsKey)
+	if err != nil || len(raw) == 0 {
+		return rememberedCredentials{}
+	}
+	var saved rememberedCredentials
+	if json.Unmarshal(raw, &saved) != nil {
+		return rememberedCredentials{}
+	}
+	saved.Username = strings.TrimSpace(saved.Username)
+	saved.APIURL = strings.TrimSpace(saved.APIURL)
+	if saved.Username == "" || saved.Password == "" {
+		return rememberedCredentials{}
+	}
+	return saved
+}
+
+// clearRememberedCredentials 清除记住的账号密码（取消勾选或登录时未勾选）。
+func (a *App) clearRememberedCredentials() {
+	a.rememberedPassword = ""
+	_ = a.secrets.Delete(rememberedCredentialsKey)
+	if a.prefs != nil {
+		_ = a.prefs.SetRememberedUsername("")
+	}
+}
+
 // RestoreSession 启动时从安全存储恢复会话，无令牌时进登录页。
 func (a *App) RestoreSession() {
 	a.pending = true
 	a.async(func() {
+		if saved := a.loadRememberedCredentials(); saved.Username != "" {
+			// 记住账号密码时一并记住 API 地址；偏好里已有地址时以偏好为准
+			// （每次登录成功都会更新偏好），偏好为空才用凭据里的地址。
+			if saved.APIURL != "" && (a.prefs == nil || a.prefs.APIURL() == "") {
+				if err := a.api.SetBaseURL(saved.APIURL); err == nil {
+					a.post(func() { a.apiURL = a.api.BaseURL() })
+				}
+			}
+			a.post(func() {
+				a.username, a.password, a.rememberedPassword, a.remember = saved.Username, saved.Password, saved.Password, true
+			})
+		}
 		raw, err := a.secrets.Get(accessTokenKey)
 		if err != nil || len(raw) == 0 {
 			a.post(func() { a.showLogin("") })
@@ -64,6 +110,18 @@ func (a *App) submitLogin() {
 		a.errorMessage = "请先完成滑动验证"
 		return
 	}
+	apiURL, err := api.NormalizeBaseURL(a.apiURL)
+	if err != nil {
+		a.errorMessage = err.Error()
+		a.messageError(err.Error())
+		return
+	}
+	if err := a.api.SetBaseURL(apiURL); err != nil {
+		a.errorMessage = err.Error()
+		a.messageError(err.Error())
+		return
+	}
+	a.apiURL = apiURL
 	a.pending = true
 	a.errorMessage = ""
 	username, password, remember := a.username, a.password, a.remember
@@ -88,18 +146,29 @@ func (a *App) submitLogin() {
 			}
 			a.post(func() {
 				a.pending = false
-				a.password = ""
+				if !remember {
+					a.password = ""
+				}
 				a.resetSlider()
 				a.errorMessage = loginError(err)
 			})
 			return
 		}
+		// 不管勾没勾记住账号密码，登录成功一次就把 API 地址持久化到本机，
+		// 下次启动自动填充，不用再输入。
 		if a.prefs != nil {
-			if remember {
-				_ = a.prefs.SetRememberedUsername(strings.TrimSpace(username))
-			} else {
-				_ = a.prefs.SetRememberedUsername("")
+			_ = a.prefs.SetAPIURL(apiURL)
+		}
+		if remember {
+			if encoded, err := json.Marshal(rememberedCredentials{Username: strings.TrimSpace(username), Password: password, APIURL: apiURL}); err == nil {
+				_ = a.secrets.Set(rememberedCredentialsKey, encoded)
 			}
+			if a.prefs != nil {
+				_ = a.prefs.SetRememberedUsername(strings.TrimSpace(username))
+			}
+			a.post(func() { a.rememberedPassword = password })
+		} else {
+			a.clearRememberedCredentials()
 		}
 		a.post(func() { a.showWorkbench(login.AccessToken, login.User, projects, menus) })
 	})
@@ -315,7 +384,8 @@ func (a *App) submitProfile() {
 				return
 			}
 			a.user.RealName, a.user.Phone, a.user.Email = updated.RealName, updated.Phone, updated.Email
-			a.profileOpen, a.accountMessage = false, "个人信息已更新"
+			a.profileOpen, a.accountMessage = false, ""
+			a.messageSuccess("个人信息已更新")
 		})
 	})
 }
@@ -349,7 +419,8 @@ func (a *App) submitPassword() {
 				a.accountMessage = err.Error()
 				return
 			}
-			a.passwordOpen, a.accountMessage = false, "密码已修改，其他登录会话已退出"
+			a.passwordOpen, a.accountMessage = false, ""
+			a.messageSuccess("密码已修改，其他登录会话已退出")
 		})
 	})
 }
@@ -374,6 +445,9 @@ func (a *App) showLogin(message string) {
 	a.StopNotificationStream()
 	a.screen, a.pending = screenLogin, false
 	a.token, a.password = "", ""
+	if a.remember && a.rememberedPassword != "" {
+		a.password = a.rememberedPassword
+	}
 	a.user, a.projects, a.menuGroups, a.activeMenu = api.User{}, nil, nil, api.PortalMenu{}
 	a.accountMenuOpen, a.profileOpen, a.passwordOpen, a.notificationOpen = false, false, false, false
 	a.currentPassword, a.newPassword, a.confirmPassword = "", "", ""

@@ -20,6 +20,9 @@ func (a *App) submitKnowledgeBase() {
 		return
 	}
 	code, name := strings.TrimSpace(a.knowledgeBaseCode), strings.TrimSpace(a.knowledgeBaseName)
+	if a.adminEditingID > 0 && strings.TrimSpace(a.knowledgeBaseOriginalCode) != "" {
+		code = strings.TrimSpace(a.knowledgeBaseOriginalCode)
+	}
 	if a.knowledgeBaseProjectID <= 0 || code == "" || name == "" {
 		a.adminError = "知识库的编码和名称不能为空"
 		return
@@ -69,6 +72,7 @@ func (a *App) submitKnowledgeBase() {
 				return
 			}
 			a.knowledgeBaseFormOpen, a.knowledgeBaseLibraryFormOpen, a.knowledgeBaseOptionsOpen = false, false, false
+			a.messageSuccess("知识库保存成功")
 			if saved.ID > 0 {
 				a.knowledgeBaseLibraryID = saved.ID
 			}
@@ -82,6 +86,9 @@ func (a *App) submitKnowledgeBaseNode() {
 		return
 	}
 	code, name := strings.TrimSpace(a.knowledgeBaseCode), strings.TrimSpace(a.knowledgeBaseName)
+	if a.adminEditingID > 0 && strings.TrimSpace(a.knowledgeBaseOriginalCode) != "" {
+		code = strings.TrimSpace(a.knowledgeBaseOriginalCode)
+	}
 	if a.knowledgeBaseProjectID <= 0 || a.knowledgeBaseLibraryID <= 0 || code == "" || name == "" {
 		a.adminError = "节点的编码和名称不能为空"
 		return
@@ -145,6 +152,7 @@ func (a *App) submitKnowledgeBaseNode() {
 				return
 			}
 			a.knowledgeBaseFormOpen, a.knowledgeBaseOptionsOpen = false, false
+			a.messageSuccess("知识库节点保存成功")
 			if saved.ID > 0 {
 				a.knowledgeBaseNodeID = saved.ID
 			}
@@ -192,6 +200,7 @@ func (a *App) saveKnowledgeBaseDepartmentGrants() {
 				return
 			}
 			a.knowledgeBaseGrantedIDs = ids
+			a.messageSuccess("部门授权保存成功")
 			a.loadKnowledgeBaseAdmin()
 		})
 	})
@@ -248,6 +257,7 @@ func (a *App) importKnowledgeBaseFromPath(path string) {
 			if result.NodeID > 0 {
 				a.knowledgeBaseNodeID = result.NodeID
 			}
+			a.messageSuccess("知识库导入成功")
 			a.loadKnowledgeBaseAdmin()
 		})
 	})
@@ -342,7 +352,10 @@ func (a *App) exportKnowledgeBaseToPath(path string, optionsOnly bool) {
 			a.adminLoading = false
 			if err != nil {
 				a.adminError = err.Error()
+				a.messageError("导出失败：" + err.Error())
+				return
 			}
+			a.messageSuccess("导出成功")
 		})
 	})
 }

@@ -31,7 +31,7 @@ EMIS 统一身份平台的原生桌面客户端。使用 MyGo 绘制窗口和控
 ![testing](https://img.shields.io/badge/testing-MyGo%20Tester-2E7D32)
 ![mygo build](https://img.shields.io/badge/mygo%20build-macOS%20%7C%20Windows%20%7C%20Linux-2088FF)
 
-Go 工具链按 `go.mod` 的 `1.27.4` 自动下载。界面由 [MyGo](https://github.com/egoist/mygo) `v0.9.0` 绘制，通过 `go tool mygo` 调用，不必全局安装。图标使用 [Lucide](https://lucide.dev/) `1.94.0` 官方 SVG，由 `internal/icons` 按名称封装后交给 MyGo 绘制。客户端用标准库 `net/http` 访问平台 JSON API，通知走 `GET /api/v1/notifications/stream`。本地只记住工号和浅色/深色主题；登录令牌写入系统安全存储。品牌图用 `go:embed` 打进二进制。测试覆盖单元、交互和截图基线；打包产物为 macOS `.app`/`.dmg`、Windows `.exe`，以及 Linux 二进制、`tar.gz`、`deb`、`rpm`、`PKGBUILD`。
+Go 工具链按 `go.mod` 的 `1.27.4` 自动下载。界面由 [MyGo](https://github.com/egoist/mygo) `v0.9.0` 绘制，通过 `go tool mygo` 调用，不必全局安装。图标使用 [Lucide](https://lucide.dev/) `1.94.0` 官方 SVG，由 `internal/icons` 按名称封装后交给 MyGo 绘制。客户端用标准库 `net/http` 访问平台 JSON API，通知走 `GET /api/v1/notifications/stream`。本地偏好只记工号、API 请求地址和浅色/深色主题；登录页可输入 API 请求地址，登录成功一次即持久化到本机、下次自动填充，记住账号密码时一并记住地址；登录令牌写入系统安全存储，勾选「记住账号密码」时账号密码也只进系统安全存储、不勾清除。主动操作反馈用 `internal/message` 顶部提示，与通知中心系统级提醒区分；文件上传带真实进度条与成功/失败提示，上传选文件分类、列表按分类筛选。品牌图用 `go:embed` 打进二进制。测试覆盖单元、交互和截图基线；打包产物为 macOS `.app`/`.dmg`、Windows `.exe`，以及 Linux 二进制、`tar.gz`、`deb`、`rpm`、`PKGBUILD`。
 
 运行时还间接依赖 MyGo 自带的图形、字体和打包库，例如 `purego`、`go-text/typesetting`。这些版本以 `go.mod` / `go.sum` 为准。
 
@@ -67,6 +67,8 @@ internal/icons/         Lucide 图标库与按名称取用的封装
 internal/visual/        与 Web 登录页、工作台对齐的尺寸和颜色令牌
 internal/loading/       全局加载遮罩
 internal/overlay/       对话框和抽屉
+internal/collapse/      折叠面板（多展开/手风琴）
+internal/message/       主动操作反馈提示（成功/警告/错误/信息）
 resources/              应用图标
 docs/images/            README 展示用的登录和工作台截图
 docs/visual-contract.md 登录与工作台视觉约定

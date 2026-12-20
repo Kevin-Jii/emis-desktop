@@ -125,6 +125,7 @@ func (a *App) submitBusinessApplication() {
 				return
 			}
 			a.applicationFormOpen = false
+			a.messageSuccess("应用保存成功")
 			a.loadBusinessApplications()
 		})
 	})
@@ -156,6 +157,7 @@ func (a *App) confirmBusinessApplicationDelete() {
 				return
 			}
 			a.applicationDeleteOpen, a.applicationDeleteID = false, 0
+			a.messageSuccess("应用删除成功")
 			a.loadBusinessApplications()
 		})
 	})
@@ -239,6 +241,7 @@ func (a *App) copyBusinessApplication() {
 				return
 			}
 			a.applicationCatalogOpen = false
+			a.messageSuccess("应用复制成功")
 			a.loadBusinessApplications()
 		})
 	})
@@ -419,6 +422,7 @@ func (a *App) submitBusinessApplicationMenu() {
 				return
 			}
 			a.applicationMenuFormOpen = false
+			a.messageSuccess("应用菜单保存成功")
 			a.loadBusinessApplications()
 		})
 	})
@@ -464,6 +468,7 @@ func (a *App) confirmBusinessApplicationMenuDelete() {
 				return
 			}
 			a.applicationMenuDeleteOpen = false
+			a.messageSuccess("应用菜单删除成功")
 			a.loadBusinessApplications()
 		})
 	})

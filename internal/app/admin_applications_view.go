@@ -265,64 +265,93 @@ func (a *App) businessApplicationMenuDialog(c *ui.Context) {
 				title = "编辑应用菜单"
 			}
 			ui.Text(c, title).FontSize(20).Bold()
-			ui.Row(c).Gap(10).Children(func() {
-				ui.Select(c.Key("app-menu-type"), &a.applicationMenuNodeType, []string{"页面", "目录"}).Label("菜单类型").Disabled(a.applicationMenuEditingID > 0).Grow(1)
-				ui.TextInput(c.Key("app-menu-title"), &a.applicationMenuTitle).Label("菜单名称").Grow(1)
-			})
-			ui.Row(c).Gap(10).Children(func() {
-				ui.TextInput(c.Key("app-menu-key"), &a.applicationMenuKey).Label("菜单标识").Disabled(a.applicationMenuEditingID > 0).Grow(1)
-				ui.TextInput(c.Key("app-menu-icon"), &a.applicationMenuIcon).Label("图标编码").Grow(1)
-				ui.TextInput(c.Key("app-menu-order"), &a.applicationMenuOrder).Label("排序").Grow(1)
-			})
-			if a.applicationMenuNodeType == "页面" {
-				parents := []string{"无（根节点）"}
-				for _, node := range businessApplicationMenuDirectories(a.currentApplicationMenus()) {
-					parents = append(parents, strings.Repeat("　", node.Depth)+businessApplicationMenuParentLabel(node.Menu))
-				}
-				ui.Select(c.Key("app-menu-parent"), &a.applicationMenuParent, parents).Label("上级目录").FillWidth()
-				ui.Row(c).Gap(10).Children(func() {
-					ui.TextInput(c.Key("app-menu-path"), &a.applicationMenuPath).Label("菜单路径").Grow(1)
-					ui.TextInput(c.Key("app-menu-component"), &a.applicationMenuComponent).Label("页面组件").Grow(1)
-				})
-				ui.Row(c).Gap(10).Children(func() {
-					ui.TextInput(c.Key("app-menu-group"), &a.applicationMenuGroup).Label("分组名称").Grow(1)
-					ui.TextInput(c.Key("app-menu-module"), &a.applicationMenuModule).Label("权限模块").Grow(1)
-				})
-				if len(a.applicationMenuPermissionChecks) != len(applicationMenuPermissionBits) {
-					a.applicationMenuPermissionChecks = permissionChecksFromMask(0)
-				}
-				ui.Row(c).Gap(8).Children(func() {
-					for i, bit := range applicationMenuPermissionBits {
-						i, bit := i, bit
-						ui.Checkbox(c.Key(fmt.Sprintf("app-menu-perm-%d", i)), &a.applicationMenuPermissionChecks[i], bit.Label)
-					}
-				})
-				ui.Checkbox(c, &a.applicationMenuPatientContext, "需要患者上下文")
-				ui.Text(c, "自定义按钮（已保存的编码和名称不可修改）").FontSize(12).Bold()
-				for index, button := range a.applicationMenuButtons {
-					index, button := index, button
-					label := button.Code + "  " + button.Name
-					if button.ID > 0 {
-						label += "（已保存）"
-					}
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, label).Grow(1)
-						if button.ID == 0 && ui.Button(c.Key(fmt.Sprintf("app-menu-button-remove-%d", index)), "移除").Clicked() {
-							a.removeBusinessApplicationMenuButton(index)
-						}
+			ui.Scroll(c.Key("app-menu-form-scroll")).MaxHeight(560).FillWidth().Children(func() {
+				ui.Form(c, func() {
+					ui.Field(c, "菜单类型", func() {
+						ui.Select(c.Key("app-menu-type"), &a.applicationMenuNodeType, []string{"页面", "目录"}).Disabled(a.applicationMenuEditingID > 0).FillWidth()
 					})
-				}
-				ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-					ui.TextInput(c.Key("app-menu-button-code"), &a.applicationMenuButtonCode).Label("按钮编码").Grow(1)
-					ui.TextInput(c.Key("app-menu-button-name"), &a.applicationMenuButtonName).Label("按钮名称").Grow(1)
-					if ui.Button(c, "添加按钮").Clicked() {
-						a.addBusinessApplicationMenuButton()
+					ui.Field(c, "菜单名称", func() {
+						ui.TextInput(c.Key("app-menu-title"), &a.applicationMenuTitle).FillWidth()
+					})
+					ui.Field(c, "菜单标识", func() {
+						ui.TextInput(c.Key("app-menu-key"), &a.applicationMenuKey).Disabled(a.applicationMenuEditingID > 0).FillWidth()
+					})
+					ui.Field(c, "图标编码", func() {
+						ui.TextInput(c.Key("app-menu-icon"), &a.applicationMenuIcon).FillWidth()
+					})
+					ui.Field(c, "排序", func() {
+						ui.TextInput(c.Key("app-menu-order"), &a.applicationMenuOrder).FillWidth()
+					})
+					if a.applicationMenuNodeType == "页面" {
+						parents := []string{"无（根节点）"}
+						for _, node := range businessApplicationMenuDirectories(a.currentApplicationMenus()) {
+							parents = append(parents, strings.Repeat("　", node.Depth)+businessApplicationMenuParentLabel(node.Menu))
+						}
+						ui.Field(c, "上级目录", func() {
+							ui.Select(c.Key("app-menu-parent"), &a.applicationMenuParent, parents).FillWidth()
+						})
+						ui.Field(c, "菜单路径", func() {
+							ui.TextInput(c.Key("app-menu-path"), &a.applicationMenuPath).FillWidth()
+						})
+						ui.Field(c, "页面组件", func() {
+							ui.TextInput(c.Key("app-menu-component"), &a.applicationMenuComponent).FillWidth()
+						})
+						ui.Field(c, "分组名称", func() {
+							ui.TextInput(c.Key("app-menu-group"), &a.applicationMenuGroup).FillWidth()
+						})
+						ui.Field(c, "权限模块", func() {
+							ui.TextInput(c.Key("app-menu-module"), &a.applicationMenuModule).FillWidth()
+						})
+						if len(a.applicationMenuPermissionChecks) != len(applicationMenuPermissionBits) {
+							a.applicationMenuPermissionChecks = permissionChecksFromMask(0)
+						}
+						ui.Field(c, "操作权限", func() {
+							ui.Row(c).Gap(8).Children(func() {
+								for i, bit := range applicationMenuPermissionBits {
+									i, bit := i, bit
+									ui.Checkbox(c.Key(fmt.Sprintf("app-menu-perm-%d", i)), &a.applicationMenuPermissionChecks[i], bit.Label)
+								}
+							})
+						})
+						ui.Field(c, "患者上下文", func() {
+							ui.Checkbox(c, &a.applicationMenuPatientContext, "需要患者上下文")
+						})
+						ui.Field(c, "自定义按钮", func() {
+							for index, button := range a.applicationMenuButtons {
+								index, button := index, button
+								label := button.Code + "  " + button.Name
+								if button.ID > 0 {
+									label += "（已保存）"
+								}
+								ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+									ui.Text(c, label).Grow(1)
+									if button.ID == 0 && ui.Button(c.Key(fmt.Sprintf("app-menu-button-remove-%d", index)), "移除").Clicked() {
+										a.removeBusinessApplicationMenuButton(index)
+									}
+								})
+							}
+							ui.Form(c, func() {
+								ui.Field(c, "按钮编码", func() {
+									ui.TextInput(c.Key("app-menu-button-code"), &a.applicationMenuButtonCode).FillWidth()
+								})
+								ui.Field(c, "按钮名称", func() {
+									ui.TextInput(c.Key("app-menu-button-name"), &a.applicationMenuButtonName).FillWidth()
+								})
+							})
+							ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+								if ui.Button(c, "添加按钮").Clicked() {
+									a.addBusinessApplicationMenuButton()
+								}
+							})
+						}).Description("已保存的编码和名称不可修改")
 					}
+					ui.Field(c, "启用状态", func() {
+						ui.Checkbox(c, &a.applicationMenuEnabled, "启用菜单")
+					})
+					ui.Field(c, "导航显示", func() {
+						ui.Checkbox(c, &a.applicationMenuVisible, "在导航中显示")
+					})
 				})
-			}
-			ui.Row(c).Gap(16).Children(func() {
-				ui.Checkbox(c, &a.applicationMenuEnabled, "启用菜单")
-				ui.Checkbox(c, &a.applicationMenuVisible, "在导航中显示")
 			})
 			if a.applicationError != "" {
 				ui.Text(c, a.applicationError).TextColor(loginDanger)
@@ -429,24 +458,40 @@ func (a *App) businessApplicationDialog(c *ui.Context) {
 				title = "编辑业务应用"
 			}
 			ui.Text(c, title).FontSize(20).Bold()
-			ui.Row(c).Gap(10).Children(func() {
-				ui.TextInput(c.Key("application-name"), &a.applicationName).Label("应用名称").Grow(1)
-				ui.TextInput(c.Key("application-key"), &a.applicationKey).Label("应用标识").Disabled(a.applicationEditingID > 0).Grow(1)
+			ui.Scroll(c.Key("application-form-scroll")).MaxHeight(560).FillWidth().Children(func() {
+				ui.Form(c, func() {
+					ui.Field(c, "应用名称", func() {
+						ui.TextInput(c.Key("application-name"), &a.applicationName).FillWidth()
+					})
+					ui.Field(c, "应用标识", func() {
+						ui.TextInput(c.Key("application-key"), &a.applicationKey).Disabled(a.applicationEditingID > 0).FillWidth()
+					})
+					ui.Field(c, "应用简称", func() {
+						ui.TextInput(c.Key("application-short"), &a.applicationShortName).FillWidth()
+					})
+					ui.Field(c, "图标编码", func() {
+						ui.TextInput(c.Key("application-icon"), &a.applicationIcon).FillWidth()
+					})
+					ui.Field(c, "应用说明", func() {
+						ui.TextInput(c.Key("application-description"), &a.applicationDescription).FillWidth()
+					})
+					ui.Field(c, "主题色", func() {
+						ui.TextInput(c.Key("application-color"), &a.applicationColor).FillWidth()
+					})
+					ui.Field(c, "浅色背景", func() {
+						ui.TextInput(c.Key("application-soft-color"), &a.applicationSoftColor).FillWidth()
+					})
+					ui.Field(c, "默认路径", func() {
+						ui.TextInput(c.Key("application-path"), &a.applicationDefaultPath).FillWidth()
+					})
+					ui.Field(c, "排序", func() {
+						ui.TextInput(c.Key("application-order"), &a.applicationOrder).FillWidth()
+					})
+					ui.Field(c, "启用状态", func() {
+						ui.Checkbox(c, &a.applicationEnabled, "启用应用")
+					})
+				})
 			})
-			ui.Row(c).Gap(10).Children(func() {
-				ui.TextInput(c.Key("application-short"), &a.applicationShortName).Label("应用简称").Grow(1)
-				ui.TextInput(c.Key("application-icon"), &a.applicationIcon).Label("图标编码").Grow(1)
-			})
-			ui.TextInput(c.Key("application-description"), &a.applicationDescription).Label("应用说明").FillWidth()
-			ui.Row(c).Gap(10).Children(func() {
-				ui.TextInput(c.Key("application-color"), &a.applicationColor).Label("主题色").Grow(1)
-				ui.TextInput(c.Key("application-soft-color"), &a.applicationSoftColor).Label("浅色背景").Grow(1)
-			})
-			ui.Row(c).Gap(10).Children(func() {
-				ui.TextInput(c.Key("application-path"), &a.applicationDefaultPath).Label("默认路径").Grow(1)
-				ui.TextInput(c.Key("application-order"), &a.applicationOrder).Label("排序").Grow(1)
-			})
-			ui.Checkbox(c, &a.applicationEnabled, "启用应用")
 			if a.applicationError != "" {
 				ui.Text(c, a.applicationError).TextColor(loginDanger)
 			}
@@ -492,34 +537,47 @@ func (a *App) businessApplicationCatalogDialog(c *ui.Context) {
 					a.searchBusinessApplicationCatalog()
 				}
 			})
-			if a.applicationCatalogLoading {
-				loading.Status(c, "正在读取跨院区应用…")
-			}
 			if a.applicationCatalogError != "" {
 				ui.Text(c, a.applicationCatalogError).TextColor(loginDanger)
 			}
-			for index, item := range a.applicationCatalog {
-				index, item := index, item
-				label := item.Application.Name + " · " + item.SourceCampusName + " / " + item.SourceProjectName
-				if item.AlreadyAdded {
-					label += "（已添加）"
-				}
-				if ui.Button(c.Key(fmt.Sprintf("catalog-%d-%d", item.SourceProjectID, item.Application.ID)), label).Disabled(item.AlreadyAdded).FillWidth().Clicked() {
-					a.selectBusinessApplicationCatalog(index)
-				}
-			}
-			if a.applicationCatalogSelected >= 0 {
-				ui.Text(c, "复制后应用信息").Bold()
-				ui.Row(c).Gap(8).Children(func() {
-					ui.TextInput(c.Key("copy-application-name"), &a.applicationName).Label("应用名称").Grow(1)
-					ui.TextInput(c.Key("copy-application-key"), &a.applicationKey).Label("应用标识（沿用来源）").Disabled(true).Grow(1)
+			ui.Scroll(c.Key("application-catalog-scroll")).MaxHeight(560).FillWidth().Children(func() {
+				ui.Column(c).FillWidth().Gap(10).Children(func() {
+					if a.applicationCatalogLoading {
+						loading.Status(c, "正在读取跨院区应用…")
+					}
+					for index, item := range a.applicationCatalog {
+						index, item := index, item
+						label := item.Application.Name + " · " + item.SourceCampusName + " / " + item.SourceProjectName
+						if item.AlreadyAdded {
+							label += "（已添加）"
+						}
+						if ui.Button(c.Key(fmt.Sprintf("catalog-%d-%d", item.SourceProjectID, item.Application.ID)), label).Disabled(item.AlreadyAdded).FillWidth().Clicked() {
+							a.selectBusinessApplicationCatalog(index)
+						}
+					}
+					if a.applicationCatalogSelected >= 0 {
+						ui.Form(c, func() {
+							ui.Fieldset(c, "复制后应用信息", func() {
+								ui.Field(c, "应用名称", func() {
+									ui.TextInput(c.Key("copy-application-name"), &a.applicationName).FillWidth()
+								})
+								ui.Field(c, "应用标识（沿用来源）", func() {
+									ui.TextInput(c.Key("copy-application-key"), &a.applicationKey).Disabled(true).FillWidth()
+								})
+								ui.Field(c, "图标编码", func() {
+									ui.TextInput(c.Key("copy-application-icon"), &a.applicationIcon).FillWidth()
+								})
+								ui.Field(c, "排序", func() {
+									ui.TextInput(c.Key("copy-application-order"), &a.applicationOrder).FillWidth()
+								})
+								ui.Field(c, "复制范围", func() {
+									ui.Checkbox(c, &a.applicationCopyMenus, "复制菜单树和按钮权限")
+								})
+							})
+						})
+					}
 				})
-				ui.Row(c).Gap(8).Children(func() {
-					ui.TextInput(c.Key("copy-application-icon"), &a.applicationIcon).Label("图标编码").Grow(1)
-					ui.TextInput(c.Key("copy-application-order"), &a.applicationOrder).Label("排序").Grow(1)
-				})
-				ui.Checkbox(c, &a.applicationCopyMenus, "复制菜单树和按钮权限")
-			}
+			})
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
 				if ui.Button(c, "取消").Clicked() {
 					a.closeBusinessApplicationCatalog()

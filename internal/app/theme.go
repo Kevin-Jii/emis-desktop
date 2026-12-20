@@ -6,6 +6,7 @@ import (
 
 	"emis-desktop/internal/icons"
 	"emis-desktop/internal/loading"
+	"emis-desktop/internal/message"
 	"emis-desktop/internal/overlay"
 
 	"github.com/egoist/mygo/ui"
@@ -155,6 +156,7 @@ func applyResolvedPalette(p portalPalette) {
 	portalActiveBG, portalActiveInk = p.activeBG, p.activeInk
 	loading.UsePalette(p.dark)
 	overlay.UsePalette(p.dark)
+	message.UsePalette(p.dark)
 }
 
 func lerpColor(from, to ui.Color, t float32) ui.Color {

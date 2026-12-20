@@ -24,6 +24,8 @@ const (
 	Moon              Name = "moon"
 	Bell              Name = "bell"
 	Wifi              Name = "wifi"
+	Eye               Name = "eye"
+	EyeOff            Name = "eye-off"
 	ChevronsRight     Name = "chevrons-right"
 	Check             Name = "check"
 	Activity          Name = "activity"

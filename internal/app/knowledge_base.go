@@ -369,7 +369,7 @@ func (a *App) syncKnowledgeBaseGrantChecks() {
 func (a *App) openKnowledgeBaseLibraryForm(library *api.KnowledgeBase) {
 	a.closeKnowledgeBaseNodeForm()
 	a.knowledgeBaseLibraryFormOpen, a.knowledgeBaseFormKind, a.adminEditingID, a.knowledgeBaseVersion = true, "library", 0, 0
-	a.knowledgeBaseCode, a.knowledgeBaseName, a.knowledgeBaseDescription = "", "", ""
+	a.knowledgeBaseCode, a.knowledgeBaseOriginalCode, a.knowledgeBaseName, a.knowledgeBaseDescription = "", "", "", ""
 	a.knowledgeBaseOrder, a.knowledgeBaseStatusForm, a.adminError = "0", "正常", ""
 	a.knowledgeBaseOptions, a.knowledgeBaseOptionsTruncated = nil, false
 	if library == nil {
@@ -378,6 +378,7 @@ func (a *App) openKnowledgeBaseLibraryForm(library *api.KnowledgeBase) {
 	a.adminEditingID = library.ID
 	a.knowledgeBaseVersion = library.Version
 	a.knowledgeBaseCode, a.knowledgeBaseName, a.knowledgeBaseDescription = library.Code, library.Name, library.Description
+	a.knowledgeBaseOriginalCode = library.Code
 	a.knowledgeBaseOrder = strconv.Itoa(library.OrderNum)
 	a.knowledgeBaseStatusForm = dictionaryStatusLabel(library.Status)
 }
@@ -385,7 +386,7 @@ func (a *App) openKnowledgeBaseLibraryForm(library *api.KnowledgeBase) {
 func (a *App) openKnowledgeBaseNodeForm(node *api.KnowledgeBaseNode, parentID int64) {
 	a.knowledgeBaseFormOpen, a.knowledgeBaseLibraryFormOpen, a.knowledgeBaseFormKind, a.adminEditingID, a.knowledgeBaseVersion = true, false, "node", 0, 0
 	a.knowledgeBaseOptionsOpen = false
-	a.knowledgeBaseCode, a.knowledgeBaseName, a.knowledgeBaseIdentifier = "", "", ""
+	a.knowledgeBaseCode, a.knowledgeBaseOriginalCode, a.knowledgeBaseName, a.knowledgeBaseIdentifier = "", "", "", ""
 	a.knowledgeBaseBusinessDomain, a.knowledgeBaseDictionaryType = "", ""
 	a.knowledgeBaseMaxLength, a.knowledgeBaseOrder = "0", "0"
 	a.knowledgeBaseValueTypeLabel, a.knowledgeBaseStatusForm = "文本", "正常"
@@ -400,6 +401,7 @@ func (a *App) openKnowledgeBaseNodeForm(node *api.KnowledgeBaseNode, parentID in
 	a.knowledgeBaseNodeID = node.ID
 	a.knowledgeBaseVersion = node.Version
 	a.knowledgeBaseCode, a.knowledgeBaseName = node.Code, node.Name
+	a.knowledgeBaseOriginalCode = node.Code
 	a.knowledgeBaseIdentifier, a.knowledgeBaseBusinessDomain = node.Identifier, node.BusinessDomain
 	a.knowledgeBaseDictionaryType = node.DictionaryType
 	a.knowledgeBaseMaxLength = strconv.Itoa(node.MaxLength)

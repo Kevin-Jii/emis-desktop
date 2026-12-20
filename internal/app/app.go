@@ -9,14 +9,22 @@ import (
 	"time"
 
 	"emis-desktop/internal/api"
+	"emis-desktop/internal/collapse"
 	"emis-desktop/internal/desktop"
+	"emis-desktop/internal/message"
 	"github.com/egoist/mygo/ui"
 )
 
 const accessTokenKey = "access-token"
 
+// rememberedCredentialsKey 是记住账号密码在系统安全存储中的键，
+// 只存工号与密码 JSON，绝不进本地偏好文件。
+const rememberedCredentialsKey = "remembered-credentials"
+
 // PlatformAPI 是平台 HTTP API 的客户端契约，生产实现为 internal/api.Client。
 type PlatformAPI interface {
+	BaseURL() string
+	SetBaseURL(string) error
 	Health(context.Context) error
 	Login(context.Context, string, string, string) (api.LoginData, error)
 	Me(context.Context, string) (api.User, error)
@@ -72,7 +80,7 @@ type PlatformAPI interface {
 	ExportKnowledgeBaseNodeOptions(context.Context, string, int64, int64, int64) (string, []byte, error)
 	ListPlatformFiles(context.Context, string, int64, api.PlatformFileQuery) (api.PlatformFilePage, error)
 	CreatePlatformFileIntent(context.Context, string, int64, api.PlatformFileIntentInput) (api.PlatformFileIntent, error)
-	UploadPlatformFileContent(context.Context, string, string, int64, int64, io.Reader, int64) (api.PlatformFile, error)
+	UploadPlatformFileContent(context.Context, string, string, int64, int64, io.Reader, int64, api.UploadProgress) (api.PlatformFile, error)
 	CompletePlatformFile(context.Context, string, string, int64, int64, string) (api.PlatformFile, error)
 	DownloadPlatformFile(context.Context, string, int64, int64) (string, []byte, error)
 	QuarantinePlatformFile(context.Context, string, int64, int64, int64) (api.PlatformFile, error)
@@ -93,10 +101,12 @@ type SecretStore interface {
 	Delete(string) error
 }
 
-// Preferences 是本地偏好契约，只记工号与主题。
+// Preferences 是本地偏好契约，只记工号、API 地址与主题。
 type Preferences interface {
 	RememberedUsername() string
 	SetRememberedUsername(string) error
+	APIURL() string
+	SetAPIURL(string) error
 	ThemeMode() string
 	SetThemeMode(string) error
 }
@@ -126,18 +136,20 @@ type App struct {
 	now     func() time.Time
 	watch   func(func())
 
-	screen       screen
-	themeMode    string
-	themeFrom    string
-	themeAnimAt  time.Time
-	pending      bool
-	username     string
-	password     string
-	showPassword bool
-	remember     bool
-	slider       ui.Point
-	verified     bool
-	errorMessage string
+	screen             screen
+	themeMode          string
+	themeFrom          string
+	themeAnimAt        time.Time
+	pending            bool
+	apiURL             string
+	username           string
+	password           string
+	showPassword       bool
+	remember           bool
+	rememberedPassword string
+	slider             ui.Point
+	verified           bool
+	errorMessage       string
 
 	token                               string
 	user                                api.User
@@ -163,6 +175,7 @@ type App struct {
 	deleteLabel                         string
 	configName                          string
 	configKey                           string
+	configOriginalKey                   string
 	configValue                         string
 	configType                          string
 	configRemark                        string
@@ -234,10 +247,24 @@ type App struct {
 	campusProjectIDs                    map[int64]bool
 	campusProjectChecks                 []bool
 	dictionaryResource                  string
+	dictionaryRows                      []map[string]any
+	dictionaryTotal                     int
+	dictionarySearch                    string
+	dictionaryPage                      int
+	dictionaryLoading                   bool
+	dictionaryLoadID                    uint64
+	dictionarySelectedID                int64
+	dictionarySelectedName              string
 	dictionarySelectedType              string
+	dictionaryItems                     []map[string]any
+	dictionaryItemSearch                string
+	dictionaryItemPage                  int
+	dictionaryItemsLoading              bool
+	dictionaryItemLoadID                uint64
 	dictionaryFormOpen                  bool
 	dictionaryName                      string
 	dictionaryType                      string
+	dictionaryOriginalType              string
 	dictionaryStatus                    string
 	dictionaryRemark                    string
 	dictionarySort                      string
@@ -248,6 +275,7 @@ type App struct {
 	userOptions                         api.UserAdminOptions
 	userFormOpen                        bool
 	userEmployeeNo                      string
+	userOriginalEmployeeNo              string
 	userRealName                        string
 	userDepartment                      string
 	userRoleChecks                      []bool
@@ -259,6 +287,7 @@ type App struct {
 	medicationProjectSelection          string
 	medicationFormOpen                  bool
 	medicationCode                      string
+	medicationOriginalCode              string
 	medicationName                      string
 	medicationGenericName               string
 	medicationPinyin                    string
@@ -286,6 +315,7 @@ type App struct {
 	knowledgeDictionaryPermissions      api.AdminPermissions
 	knowledgeDictionaryFormOpen         bool
 	knowledgeDictionaryCode             string
+	knowledgeDictionaryOriginalCode     string
 	knowledgeDictionaryName             string
 	knowledgeDictionaryPinyin           string
 	knowledgeDictionaryWubi             string
@@ -312,6 +342,7 @@ type App struct {
 	knowledgeBaseOptionsOpen            bool
 	knowledgeBaseFormKind               string
 	knowledgeBaseCode                   string
+	knowledgeBaseOriginalCode           string
 	knowledgeBaseName                   string
 	knowledgeBaseDescription            string
 	knowledgeBaseIdentifier             string
@@ -343,6 +374,15 @@ type App struct {
 	platformFileUploadPurpose           string
 	platformFileUploadBusinessType      string
 	platformFileUploadBusinessID        string
+	platformFilePurposeLabel            string
+	platformFileUploadPurposeLabel      string
+	platformFileUploading               bool
+	platformFileUploadStage             string
+	platformFileUploadPercent           int
+	platformFileUploadDisplay           float64
+	platformFileUploadSent              int64
+	platformFileUploadTotal             int64
+	messages                            message.Queue
 	files                               FileDialog
 	departmentProjectID                 int64
 	departmentProjectSelection          string
@@ -357,12 +397,16 @@ type App struct {
 	roleOptions                         api.RoleAdminOptions
 	roleFormOpen                        bool
 	roleName                            string
+	roleOriginalName                    string
+	roleMenuCollapse                    *collapse.Group
 	roleKey                             string
 	roleParent                          string
 	roleCanDelegate                     bool
 	roleDataScope                       string
-	roleValidFrom                       string
-	roleValidUntil                      string
+	roleValidFrom                       time.Time
+	roleValidFromUnlimited              bool
+	roleValidUntil                      time.Time
+	roleValidUntilUnlimited             bool
 	roleStatus                          string
 	roleRemark                          string
 	roleMenuSelected                    []bool
@@ -432,14 +476,31 @@ func New(client PlatformAPI, secrets SecretStore, prefs Preferences) *App {
 		a.username = prefs.RememberedUsername()
 		a.remember = a.username != ""
 		a.themeMode = normalizeTheme(prefs.ThemeMode())
+		// 本机上次登录成功的 API 地址优先于环境变量默认值，启动自动填充；
+		// 保存值损坏时保留客户端默认地址，登录页仍可改。
+		if saved := prefs.APIURL(); saved != "" {
+			if err := client.SetBaseURL(saved); err == nil {
+				a.apiURL = client.BaseURL()
+			}
+		}
 	} else {
 		a.themeMode = themeDark
+	}
+	if a.apiURL == "" && client != nil {
+		a.apiURL = client.BaseURL()
 	}
 	applyPalette(a.currentTheme())
 	return a
 }
 
 func (a *App) post(fn func()) { a.update(fn) }
+
+// messageSuccess 等是主动操作反馈提示（internal/message），与通知中心
+// 的系统级被动提醒（Notification）区分：只回应用户刚刚完成的操作。
+func (a *App) messageSuccess(text string) { a.messages.Success(text, a.clock()) }
+func (a *App) messageWarning(text string) { a.messages.Warning(text, a.clock()) }
+func (a *App) messageError(text string)   { a.messages.Error(text, a.clock()) }
+func (a *App) messageInfo(text string)    { a.messages.Info(text, a.clock()) }
 
 // projectLabel 返回项目下拉选项文案“名称（编码）”，未找到返回空串。
 func (a *App) projectLabel(id int64) string {
