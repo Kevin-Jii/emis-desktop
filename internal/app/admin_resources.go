@@ -22,7 +22,11 @@ func (a *App) loadAdminResource(resource string) {
 		var rows api.AdminRows
 		var projects []api.Project
 		if err == nil {
-			rows, err = a.api.AdminRows(ctx, token, resource, 0)
+			projectID := int64(0)
+			if resource == "configs" || resource == "files" {
+				projectID = a.currentProjectID()
+			}
+			rows, err = a.api.AdminRows(ctx, token, resource, projectID)
 		}
 		if err == nil && resource == "campuses" {
 			projects, err = a.api.Projects(ctx, token)
@@ -337,7 +341,7 @@ func (a *App) submitDictionary() {
 	if a.adminEditingID > 0 && strings.TrimSpace(a.dictionaryOriginalType) != "" {
 		dictType = strings.TrimSpace(a.dictionaryOriginalType)
 	}
-	values := map[string]string{"dictType": dictType, "status": status, "remark": a.dictionaryRemark}
+	values := map[string]string{"dictType": dictType, "status": status, "remark": a.dictionaryRemark, "projectId": strconv.FormatInt(a.currentProjectID(), 10)}
 	if resource == "dictionaries" {
 		if strings.TrimSpace(a.dictionaryName) == "" || values["dictType"] == "" {
 			a.adminError = "字典名称和字典类型不能为空"
@@ -421,7 +425,7 @@ func (a *App) submitConfig() {
 		a.adminError = "配置名称和参数键不能为空"
 		return
 	}
-	values := map[string]string{"configName": a.configName, "configKey": configKey, "configValue": a.configValue, "configType": a.configType, "remark": a.configRemark}
+	values := map[string]string{"configName": a.configName, "configKey": configKey, "configValue": a.configValue, "configType": a.configType, "remark": a.configRemark, "projectId": strconv.FormatInt(a.currentProjectID(), 10)}
 	id, token := a.adminEditingID, a.token
 	a.adminLoading, a.adminError = true, ""
 	a.async(func() {

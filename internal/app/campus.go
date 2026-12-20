@@ -10,13 +10,11 @@ import (
 	"emis-desktop/internal/api"
 )
 
-// 三级模型（项目 × 院区 × 菜单）桌面端逻辑：一期当前院区解析与切换、
-// 用户/菜单表单的院区勾选、院区菜单配置；二期角色/部门适用院区多选、
-// 列表适用院区展示与角色授权树按院区分组。服务端为准：桌面端只声明
-// 当前院区与维护适用集合，不靠前端隐藏做隔离（session 按当前院区过滤
-// 角色在服务端完成）。
-// 兼容口径：后端未上线时院区目录接口 404、用户/角色/部门无 campusIds，
-// 界面退化为改造前现状，不报错、不清已有归属/适用集合。
+// 三级模型一期（项目 × 院区 × 菜单）桌面端逻辑：当前院区解析与切换、
+// 用户/菜单表单的院区勾选、院区菜单配置。服务端为准：桌面端只声明
+// 当前院区与维护适用集合，不靠前端隐藏做隔离。
+// 兼容口径：后端未上线时院区目录接口 404、用户无 campusIds，
+// 界面退化为改造前现状，不报错、不清已有归属。
 
 const defaultCampusNoneLabel = "无默认院区"
 
@@ -112,6 +110,49 @@ func (a *App) savedCampusID() int64 {
 	return a.prefs.CampusID()
 }
 
+// syncClientCampus 把当前院区同步到 API 客户端，后续请求透传
+// X-Campus-ID（三期平台数据隔离）；登录/恢复/切换/退出时调用。
+func (a *App) syncClientCampus() {
+	if a.api != nil {
+		a.api.SetCampusID(a.currentCampusID)
+	}
+}
+
+// currentProjectID 是无项目选择器页面（数据字典/配置管理）的当前项目：
+// 取当前院区绑定项目列表的第一个，随院区切换刷新；无项目为 0（通用数据）。
+func (a *App) currentProjectID() int64 {
+	if len(a.projects) > 0 {
+		return a.projects[0].ID
+	}
+	return 0
+}
+
+// refreshPlatformScopedPage 院区切换成功后刷新当前平台隔离页面
+// （知识库/手术·疾病字典/药品/文件/配置/数据字典），避免停留在旧院区数据。
+func (a *App) refreshPlatformScopedPage() {
+	if a.screen != screenPlatformAdmin {
+		return
+	}
+	switch a.activeMenu.Path {
+	case "/dictionaries":
+		a.dictionarySelectedID, a.dictionarySelectedName, a.dictionarySelectedType = 0, "", ""
+		a.dictionaryRows, a.dictionaryItems, a.dictionaryTotal = nil, nil, 0
+		a.loadDictionariesAdmin()
+	case "/medications":
+		a.loadMedicationsAdmin()
+	case "/configs":
+		a.loadAdminResource("configs")
+	case "/files":
+		a.loadPlatformFilesAdmin()
+	case "/knowledge-base":
+		a.loadKnowledgeBaseAdmin()
+	default:
+		if knowledgeDictionaryResource(a.activeMenu.Path) != "" {
+			a.loadKnowledgeDictionaryAdmin()
+		}
+	}
+}
+
 // switchCampus 切换工作台当前院区：持久化本机偏好并按院区刷新项目列表。
 // 刷新失败时回滚到原院区，避免界面院区与项目列表不一致。
 func (a *App) switchCampus(id int64) {
@@ -131,6 +172,7 @@ func (a *App) switchCampus(id int64) {
 	}
 	previous := a.currentCampusID
 	a.currentCampusID = id
+	a.syncClientCampus()
 	a.campusSelection = a.campusOptionLabel(id)
 	if a.prefs != nil {
 		_ = a.prefs.SetCampusID(id)
@@ -147,6 +189,7 @@ func (a *App) switchCampus(id int64) {
 			}
 			if err != nil {
 				a.currentCampusID = previous
+				a.syncClientCampus()
 				a.campusSelection = a.campusOptionLabel(previous)
 				if a.prefs != nil {
 					_ = a.prefs.SetCampusID(previous)
@@ -155,6 +198,7 @@ func (a *App) switchCampus(id int64) {
 				return
 			}
 			a.projects, a.projectPage, a.errorMessage = projects, 0, ""
+			a.refreshPlatformScopedPage()
 		})
 	})
 }
@@ -220,12 +264,6 @@ func adminIDList(row map[string]any, keys ...string) []int64 {
 		case []any:
 			for _, item := range typed {
 				if id := adminInt64(item); id > 0 {
-					ids = append(ids, id)
-				}
-			}
-		case []int64:
-			for _, id := range typed {
-				if id > 0 {
 					ids = append(ids, id)
 				}
 			}
@@ -311,65 +349,6 @@ func (a *App) initMenuCampusForm(menu *api.ProjectMenu) {
 	a.menuCampusChecks, a.menuUnknownCampusIDs = a.initCampusChecks(selected)
 }
 
-// initRoleCampusForm 打开角色表单时初始化适用院区多选（二期）。
-// 目录未加载时已选 ID 全部进 unknown 保留，保存不带字段、不清空。
-func (a *App) initRoleCampusForm(selected []int64) {
-	a.roleCampusChecks, a.roleUnknownCampusIDs = a.initCampusChecks(selected)
-}
-
-// initDepartmentCampusForm 打开部门表单时初始化适用院区多选（二期）。
-// 优先用部门选项里的 campusIds，选项未带时回落管理行 campus_ids/campusIds。
-func (a *App) initDepartmentCampusForm(row map[string]any) {
-	var selected []int64
-	if row != nil {
-		selected = adminIDList(row, "campus_ids", "campusIds")
-		if id := adminInt64(row["dept_id"]); id > 0 {
-			for _, department := range a.departmentOptions.Departments {
-				if department.ID == id && len(department.CampusIDs) > 0 {
-					selected = department.CampusIDs
-				}
-			}
-		}
-	}
-	a.departmentCampusChecks, a.departmentUnknownCampusIDs = a.initCampusChecks(selected)
-}
-
-// applyCampusIDsValue 把适用院区集合写进通用管理行 values（二期角色/部门）。
-// 与一期用户同口径：目录已加载才带 campusIds（逗号串），空集显式带空串，
-// 后端按“显式空集 = 清空为全部院区通用”处理；目录未加载（旧后端 404）
-// 不带键，后端按“未携带不触碰”保留已有集合，绝不误清。
-func (a *App) applyCampusIDsValue(values map[string]string, checks []bool, unknown []int64) {
-	if !a.campusesLoaded {
-		return
-	}
-	ids := a.checkedCampusIDs(checks, unknown)
-	parts := make([]string, 0, len(ids))
-	for _, id := range ids {
-		parts = append(parts, strconv.FormatInt(id, 10))
-	}
-	values["campusIds"] = strings.Join(parts, ",")
-}
-
-// campusScopeLabel 是适用院区集合文案：空集 = 全部院区，
-// 非空按目录顺序列名称，目录外 ID 回落“院区 #ID”。
-func (a *App) campusScopeLabel(ids []int64) string {
-	if len(ids) == 0 {
-		return "全部院区"
-	}
-	names := make([]string, 0, len(ids))
-	seen := map[int64]bool{}
-	for _, id := range ids {
-		if id > 0 && !seen[id] {
-			seen[id] = true
-			names = append(names, a.campusOptionLabel(id))
-		}
-	}
-	if len(names) == 0 {
-		return "全部院区"
-	}
-	return strings.Join(names, "、")
-}
-
 // menuApplicableToCampus 判断菜单在某院区是否适用：空集 = 全部院区适用。
 func menuApplicableToCampus(menu api.ProjectMenu, campusID int64) bool {
 	if campusID <= 0 || len(menu.CampusIDs) == 0 {
@@ -418,96 +397,14 @@ func filterMenusForCampus(menus []api.ProjectMenu, campusID int64) []api.Project
 
 // menuCampusScopeLabel 是菜单列表的适用院区文案。
 func (a *App) menuCampusScopeLabel(menu api.ProjectMenu) string {
-	return a.campusScopeLabel(menu.CampusIDs)
-}
-
-// campusTreeGroup 是授权树按适用院区分组的一组：一级节点（模块/部门根）
-// 按其自身适用院区集合归组，整棵子树跟随根节点不拆散，勾选联动不变。
-// 无限定（空集）归“全部院区”组；多院区集合按集合整体归组（如“总院、东院区”），
-// 避免同一子树在多个院区组重复渲染。
-type campusTreeGroup struct {
-	// Key 是折叠面板稳定键：空集为 all，非空为排序后 ID 逗号串。
-	Key string
-	// CampusIDs 是该组适用院区集合（去重排序，空 = 全部院区）。
-	CampusIDs []int64
-	// Roots 是一级节点在扁平化树中的下标（保持原顺序）。
-	Roots []int
-}
-
-// groupTreeRootsByCampus 把扁平化树的一级节点按适用院区分组。
-// 组序：全部院区组在前，其余按集合首个院区 ID、集合长度、键序稳定排序；
-// 组内一级节点保持原顺序。depth/campusIDs 由调用方按节点类型提供。
-func groupTreeRootsByCampus[T any](nodes []T, depth func(T) int, campusIDs func(T) []int64) []campusTreeGroup {
-	groups := []campusTreeGroup{}
-	indexByKey := map[string]int{}
-	for index, node := range nodes {
-		if depth(node) != 0 && len(groups) > 0 {
-			continue
-		}
-		ids := normalizedCampusIDs(campusIDs(node))
-		key := campusGroupKey(ids)
-		if at, ok := indexByKey[key]; ok {
-			groups[at].Roots = append(groups[at].Roots, index)
-			continue
-		}
-		indexByKey[key] = len(groups)
-		groups = append(groups, campusTreeGroup{Key: key, CampusIDs: ids, Roots: []int{index}})
+	if len(menu.CampusIDs) == 0 {
+		return "全部院区"
 	}
-	// 稳定排序：全部院区（空集）最前，其余按首个院区 ID 升序。
-	for i := 1; i < len(groups); i++ {
-		for j := i; j > 0 && campusGroupLess(groups[j], groups[j-1]); j-- {
-			groups[j], groups[j-1] = groups[j-1], groups[j]
-		}
+	names := make([]string, 0, len(menu.CampusIDs))
+	for _, id := range menu.CampusIDs {
+		names = append(names, a.campusOptionLabel(id))
 	}
-	return groups
-}
-
-func campusGroupLess(a, b campusTreeGroup) bool {
-	if len(a.CampusIDs) == 0 || len(b.CampusIDs) == 0 {
-		return len(a.CampusIDs) == 0 && len(b.CampusIDs) != 0
-	}
-	if a.CampusIDs[0] != b.CampusIDs[0] {
-		return a.CampusIDs[0] < b.CampusIDs[0]
-	}
-	if len(a.CampusIDs) != len(b.CampusIDs) {
-		return len(a.CampusIDs) < len(b.CampusIDs)
-	}
-	return a.Key < b.Key
-}
-
-// normalizedCampusIDs 去重、去非正、升序，得到可比较的院区集合。
-func normalizedCampusIDs(ids []int64) []int64 {
-	seen := map[int64]bool{}
-	normalized := make([]int64, 0, len(ids))
-	for _, id := range ids {
-		if id > 0 && !seen[id] {
-			seen[id] = true
-			normalized = append(normalized, id)
-		}
-	}
-	for i := 1; i < len(normalized); i++ {
-		for j := i; j > 0 && normalized[j] < normalized[j-1]; j-- {
-			normalized[j], normalized[j-1] = normalized[j-1], normalized[j]
-		}
-	}
-	return normalized
-}
-
-func campusGroupKey(ids []int64) string {
-	if len(ids) == 0 {
-		return "all"
-	}
-	parts := make([]string, 0, len(ids))
-	for _, id := range ids {
-		parts = append(parts, strconv.FormatInt(id, 10))
-	}
-	return strings.Join(parts, "-")
-}
-
-// campusGroupingNeeded 判断授权树是否需要院区分组层：
-// 只有一组且为全部院区（存量/旧后端）时不加分组层，退化为原树形。
-func campusGroupingNeeded(groups []campusTreeGroup) bool {
-	return len(groups) > 1 || (len(groups) == 1 && len(groups[0].CampusIDs) > 0)
+	return strings.Join(names, "、")
 }
 
 // campusMenuChanges 计算院区菜单配置保存要更新的菜单（勾选 = 适用该院区）。

@@ -27,6 +27,7 @@ func (c *Client) requestPlatformFileBody(ctx context.Context, method, path, toke
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+		c.applyCampusHeader(req)
 	}
 	if uploadToken = strings.TrimSpace(uploadToken); uploadToken != "" {
 		req.Header.Set("X-Upload-Token", uploadToken)
@@ -55,6 +56,7 @@ func (c *Client) requestBinary(ctx context.Context, method, path, token string) 
 	req.Header.Set("Accept", "application/octet-stream, application/json, */*")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+		c.applyCampusHeader(req)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -130,6 +132,7 @@ func (c *Client) request(ctx context.Context, method, path, token string, body a
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+		c.applyCampusHeader(req)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -208,6 +211,7 @@ func (c *Client) requestMultipart(ctx context.Context, method, path, token, cont
 	req.Header.Set("Content-Type", contentType)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+		c.applyCampusHeader(req)
 	}
 	return c.doJSON(req, target, maxResponseBytes)
 }
@@ -224,6 +228,7 @@ func (c *Client) requestDownload(ctx context.Context, method, path, token string
 	req.Header.Set("Accept", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+		c.applyCampusHeader(req)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {

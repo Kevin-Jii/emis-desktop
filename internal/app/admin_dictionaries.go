@@ -20,7 +20,7 @@ func (a *App) loadDictionariesAdmin() {
 		resources, err := a.api.AdminResources(ctx, token)
 		var rows api.AdminRows
 		if err == nil {
-			rows, err = a.api.AdminRows(ctx, token, "dictionaries", 0)
+			rows, err = a.api.AdminRows(ctx, token, "dictionaries", a.currentProjectID())
 		}
 		a.post(func() {
 			if loadID != a.dictionaryLoadID || a.activeMenu.Path != "/dictionaries" {
@@ -61,7 +61,7 @@ func (a *App) loadDictionaryItemsAdmin() {
 	a.async(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		rows, err := a.api.AdminRows(ctx, token, "dictionary-items", 0)
+		rows, err := a.api.AdminRows(ctx, token, "dictionary-items", a.currentProjectID())
 		a.post(func() {
 			if loadID != a.dictionaryItemLoadID || a.activeMenu.Path != "/dictionaries" || dictType != a.dictionarySelectedType {
 				return

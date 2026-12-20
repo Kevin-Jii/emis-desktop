@@ -101,6 +101,7 @@ func (a *App) RestoreSession() {
 		a.post(func() {
 			a.applyCampusDirectory(campuses, campusesLoaded)
 			a.currentCampusID = currentCampusID
+			a.syncClientCampus()
 			a.campusSelection = a.campusOptionLabel(currentCampusID)
 			a.showWorkbench(token, user, projects, menus)
 		})
@@ -189,6 +190,7 @@ func (a *App) submitLogin() {
 		a.post(func() {
 			a.applyCampusDirectory(campuses, campusesLoaded)
 			a.currentCampusID = currentCampusID
+			a.syncClientCampus()
 			a.campusSelection = a.campusOptionLabel(currentCampusID)
 			a.showWorkbench(login.AccessToken, login.User, projects, menus)
 		})
@@ -471,6 +473,7 @@ func (a *App) showLogin(message string) {
 	}
 	a.user, a.projects, a.menuGroups, a.activeMenu = api.User{}, nil, nil, api.PortalMenu{}
 	a.campuses, a.campusesLoaded, a.currentCampusID, a.campusSelection = nil, false, 0, ""
+	a.syncClientCampus()
 	a.campusMenuOpen = false
 	a.accountMenuOpen, a.profileOpen, a.passwordOpen, a.notificationOpen = false, false, false, false
 	a.currentPassword, a.newPassword, a.confirmPassword = "", "", ""

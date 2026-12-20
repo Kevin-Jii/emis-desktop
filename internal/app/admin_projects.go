@@ -118,6 +118,8 @@ func (a *App) confirmDelete() {
 		projectID = a.knowledgeBaseProjectID
 	} else if resource == "files" {
 		projectID = a.platformFileProjectID
+	} else if resource == "dictionaries" || resource == "dictionary-items" || resource == "configs" {
+		projectID = a.currentProjectID()
 	}
 	a.adminLoadID++
 	mutationID, path := a.adminLoadID, a.activeMenu.Path

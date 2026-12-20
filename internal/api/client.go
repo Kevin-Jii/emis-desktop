@@ -28,9 +28,33 @@ const (
 
 // Client 仅访问平台 HTTP API；它不连接数据库，也不复制服务端权限算法。
 type Client struct {
-	mu      sync.RWMutex
-	baseURL *url.URL
-	http    *http.Client
+	mu       sync.RWMutex
+	baseURL  *url.URL
+	http     *http.Client
+	campusID int64
+}
+
+// SetCampusID 设置当前院区：后续全部请求透传 X-Campus-ID 请求头
+// （三期平台数据隔离，知识库/字典/药品/文件/配置按院区单独数据）；
+// 为 0 时不传头，服务端按用户默认院区或不限处理，兼容旧后端。
+func (c *Client) SetCampusID(campusID int64) {
+	c.mu.Lock()
+	c.campusID = campusID
+	c.mu.Unlock()
+}
+
+// CampusID 返回当前声明的院区 ID（0=不限）。
+func (c *Client) CampusID() int64 {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.campusID
+}
+
+// applyCampusHeader 给请求透传当前院区声明。
+func (c *Client) applyCampusHeader(req *http.Request) {
+	if campusID := c.CampusID(); campusID > 0 {
+		req.Header.Set("X-Campus-ID", strconv.FormatInt(campusID, 10))
+	}
 }
 
 // NormalizeBaseURL 规范化用户输入的 API 请求地址：缺协议补 http://、
@@ -232,6 +256,7 @@ func (c *Client) SubscribeNotifications(ctx context.Context, token string, onSum
 	}
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+token)
+	c.applyCampusHeader(req)
 	streamClient := *c.http
 	streamClient.Timeout = 0
 	resp, err := streamClient.Do(req)

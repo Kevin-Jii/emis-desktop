@@ -113,6 +113,7 @@ type fakeAPI struct {
 	exportedPlatformFile         []byte
 	logoutCalls                  int
 	baseURL                      string
+	campusID                     int64
 }
 
 func (f *fakeAPI) BaseURL() string {
@@ -129,6 +130,7 @@ func (f *fakeAPI) SetBaseURL(raw string) error {
 	f.baseURL = normalized
 	return nil
 }
+func (f *fakeAPI) SetCampusID(campusID int64) { f.campusID = campusID }
 func (f *fakeAPI) Health(context.Context) error {
 	f.healthCalls.Add(1)
 	if f.healthOffline.Load() {

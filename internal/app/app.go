@@ -91,6 +91,7 @@ type PlatformAPI interface {
 	MarkAllNotificationsRead(context.Context, string) error
 	UpdateProfile(context.Context, string, string, string, string) (api.User, error)
 	ChangePassword(context.Context, string, string, string) error
+	SetCampusID(int64)
 	ResolveURL(string) (string, error)
 	Logout(context.Context, string) error
 }
@@ -413,8 +414,6 @@ type App struct {
 	departmentParent                    string
 	departmentOrder                     string
 	departmentStatus                    string
-	departmentCampusChecks              []bool
-	departmentUnknownCampusIDs          []int64
 	roleProjectID                       int64
 	roleProjectSelection                string
 	roleOptions                         api.RoleAdminOptions
@@ -435,9 +434,6 @@ type App struct {
 	roleMenuSelected                    []bool
 	roleMenuChecks                      [][]bool
 	roleDepartmentChecks                []bool
-	roleCampusChecks                    []bool
-	roleUnknownCampusIDs                []int64
-	roleCampusCollapse                  *collapse.Group
 	menuProjectID                       int64
 	menuProjectSelection                string
 	menuOptions                         api.ProjectMenuAdminOptions
