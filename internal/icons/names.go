@@ -25,4 +25,9 @@ const (
 	Bell              Name = "bell"
 	ChevronsRight     Name = "chevrons-right"
 	Check             Name = "check"
+	Activity          Name = "activity"
+	Database          Name = "database"
 )
+
+// ProjectIcons 与 Web 工作台项目入口使用同一组 Lucide 图标，按项目顺序循环。
+var ProjectIcons = []Name{Activity, Stethoscope, ShieldCheck, Building2, LayoutGrid, Database}

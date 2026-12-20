@@ -463,7 +463,14 @@ func (a *app) portalMenuBar(c *ui.Context) {
 				ui.Row(c).Gap(8).Children(func() {
 					for _, menu := range groupValue.Items {
 						menuValue := menu
-						ui.Button(c.Key(fmt.Sprintf("menu-%d", menu.ID)), menu.Name).Label(menu.Name).Height(38).Border(1, portalLine).TextColor(accent).OnClick(func() { a.openPlatformMenu(menuValue) })
+						button := ui.Button(c.Key(fmt.Sprintf("menu-%d", menu.ID)), "").Label(menu.Name).Height(38).Border(1, portalLine).TextColor(accent)
+						button.OnClick(func() { a.openPlatformMenu(menuValue) })
+						button.Children(func() {
+							ui.Row(c).Fill().AlignItems(ui.Center).Gap(6).Padding(0, 10).Children(func() {
+								ui.Icon(c, icons.ForMenu(menuValue.Path, menuValue.Icon)).Size(16, 16).TextColor(accent)
+								ui.Text(c, menuValue.Name).FontSize(12).TextColor(accent)
+							})
+						})
 					}
 				})
 			})
@@ -543,10 +550,19 @@ func (a *app) projectHex(c *ui.Context, project *api.Project, slot int) {
 	projectValue := *project
 	button.OnClick(func() { a.launchProject(projectValue) }).Children(func() {
 		ui.Column(c).Fill().Center().Gap(10).Children(func() {
-			ui.Text(c, "◇").FontSize(32).TextColor(accent)
+			ui.Icon(c, projectLucideIcon(a.projects, projectValue)).Size(32, 32).TextColor(accent)
 			ui.Text(c, projectValue.Name).MaxWidth(112).FontSize(13).Bold().TextAlign(ui.Center)
 		})
 	})
+}
+
+func projectLucideIcon(projects []api.Project, project api.Project) *ui.SVG {
+	for index, item := range projects {
+		if item.ID == project.ID {
+			return icons.Must(icons.ProjectIcons[index%len(icons.ProjectIcons)])
+		}
+	}
+	return icons.Must(icons.LayoutGrid)
 }
 
 func (a *app) projectPagination(c *ui.Context, pages int) {

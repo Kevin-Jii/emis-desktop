@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"emis-desktop/internal/api"
+	"emis-desktop/internal/icons"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,6 +21,22 @@ func testProjects(count int) []api.Project {
 		projects[i] = api.Project{ID: int64(i + 1), Name: fmt.Sprintf("项目%02d", i+1), BaseURL: "https://business.example", Enabled: true}
 	}
 	return projects
+}
+
+func TestProjectLucideIconCyclesPortalIcons(t *testing.T) {
+	projects := testProjects(7)
+	want := []icons.Name{
+		icons.Activity, icons.Stethoscope, icons.ShieldCheck, icons.Building2,
+		icons.LayoutGrid, icons.Database, icons.Activity,
+	}
+	for i, project := range projects {
+		if got, expected := projectLucideIcon(projects, project), icons.Must(want[i]); got != expected {
+			t.Fatalf("项目 %d 图标错误", project.ID)
+		}
+	}
+	if projectLucideIcon(projects, api.Project{ID: 99}) != icons.Must(icons.LayoutGrid) {
+		t.Fatal("未知项目应回退为 layout-grid")
+	}
 }
 
 func TestProjectSlotsMatchPortalPriority(t *testing.T) {
