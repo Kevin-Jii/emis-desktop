@@ -454,21 +454,21 @@ func (a *app) accountDialogMessage(c *ui.Context) {
 }
 
 func (a *app) portalMenuBar(c *ui.Context) {
-	ui.Row(c).FillWidth().Padding(14, 42).Gap(54).Justify(ui.Center).BorderWidth(1, 0, 0, 0).BorderColor(portalLine).Children(func() {
+	ui.Row(c).FillWidth().Padding(14, 42).Gap(28).Wrap().Justify(ui.Center).BorderWidth(1, 0, 0, 0).BorderColor(portalLine).Children(func() {
 		for groupIndex, group := range a.menuGroups {
 			groupValue := group
 			accent := projectAccents[groupIndex%len(projectAccents)]
-			ui.Column(c.Key("menu-group-" + group.Key)).Gap(8).Children(func() {
+			ui.Column(c.Key("menu-group-" + group.Key)).Gap(8).Shrink(0).Children(func() {
 				ui.Text(c, "—  "+groupValue.Name).FontSize(10).TextColor(portalMuted)
-				ui.Row(c).Gap(8).Children(func() {
+				ui.Row(c).Gap(8).Wrap().Children(func() {
 					for _, menu := range groupValue.Items {
 						menuValue := menu
-						button := ui.Button(c.Key(fmt.Sprintf("menu-%d", menu.ID)), "").Label(menu.Name).Height(38).Border(1, portalLine).TextColor(accent)
+						button := ui.Button(c.Key(fmt.Sprintf("menu-%d", menu.ID)), "").Label(menu.Name).Height(38).Shrink(0).Border(1, portalLine).TextColor(accent)
 						button.OnClick(func() { a.openPlatformMenu(menuValue) })
 						button.Children(func() {
 							ui.Row(c).Fill().AlignItems(ui.Center).Gap(6).Padding(0, 10).Children(func() {
 								ui.Icon(c, icons.ForMenu(menuValue.Path, menuValue.Icon)).Size(16, 16).TextColor(accent)
-								ui.Text(c, menuValue.Name).FontSize(12).TextColor(accent)
+								ui.Text(c, menuValue.Name).FontSize(12).TextColor(accent).NoWrap()
 							})
 						})
 					}

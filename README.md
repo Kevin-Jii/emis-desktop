@@ -4,6 +4,18 @@ EMIS 统一身份平台的原生桌面客户端。使用 MyGo 绘制窗口和控
 
 后端服务在 [emis-modern-go](https://github.com/Kevin-Jii/emis-modern-go)。本仓库只包含桌面端。
 
+## 界面
+
+登录页固定浅色表单，左侧是品牌介绍。
+
+![登录页](docs/images/login.png)
+
+工作台按服务端授权展示项目入口和平台管理菜单，可切换深色和浅色主题。
+
+![工作台深色主题](docs/images/workbench.png)
+
+![工作台浅色主题](docs/images/workbench-light.png)
+
 ## 技术栈
 
 ![Go](https://img.shields.io/badge/Go-1.27.4-00ADD8?logo=go&logoColor=white)
@@ -58,6 +70,7 @@ internal/loading/       全局加载遮罩
 internal/overlay/       对话框和抽屉
 resources/              品牌图标
 testdata/               登录和工作台视觉基线
+docs/images/            README 展示用的登录和工作台截图
 docs/visual-contract.md 登录与工作台视觉约定
 mygo.json               应用名、标识和版本
 ```
