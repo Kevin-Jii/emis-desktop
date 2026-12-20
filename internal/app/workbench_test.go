@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"bytes"
@@ -51,11 +51,11 @@ func TestProjectSlotsMatchPortalPriority(t *testing.T) {
 
 func TestWorkbenchPaginationAndProjectLaunch(t *testing.T) {
 	opener := &fakeOpener{}
-	a := &app{
-		screen: screenWorkbench, token: "token", opener: opener,
+	a := &App{
+		screen: screenWorkbench, platformOnline: true, token: "token", opener: opener,
 		user: api.User{RealName: "管理员", EmployeeNo: "A001"}, projects: testProjects(9),
 	}
-	tt := ui.NewTester(a.view, 1440, 900)
+	tt := ui.NewTester(a.View, 1440, 900)
 	if !tt.HasText("1  /  2") || !tt.HasText("项目01") || tt.HasText("项目09") {
 		t.Fatalf("第一页内容错误: %q", tt.Texts())
 	}
@@ -104,17 +104,17 @@ func imagePixelDifference(expected, actual image.Image) (changed, maxDelta int) 
 
 func TestVisualBaselines(t *testing.T) {
 	fixedTime := func() time.Time { return time.Date(2026, 11, 13, 18, 48, 0, 0, time.Local) }
-	login := newApp(&fakeAPI{}, &memorySecrets{}, &memoryPrefs{username: "admin"})
+	login := New(&fakeAPI{}, &memorySecrets{}, &memoryPrefs{username: "admin"})
 	login.showLogin("")
 	menus := []api.PortalMenuGroup{
 		{Key: "assets", Name: "平台资产", Items: []api.PortalMenu{{ID: 1, Name: "项目管理", Path: "/projects"}, {ID: 2, Name: "院区管理", Path: "/campuses"}}},
 		{Key: "governance", Name: "权限治理", Items: []api.PortalMenu{{ID: 3, Name: "用户管理", Path: "/users"}, {ID: 4, Name: "角色管理", Path: "/roles"}}},
 	}
-	workbench := &app{screen: screenWorkbench, token: "token", opener: &fakeOpener{}, now: fixedTime, user: api.User{RealName: "管理员", EmployeeNo: "A001"}, projects: testProjects(6), menuGroups: menus}
+	workbench := &App{screen: screenWorkbench, platformOnline: true, token: "token", opener: &fakeOpener{}, now: fixedTime, user: api.User{RealName: "管理员", EmployeeNo: "A001"}, projects: testProjects(6), menuGroups: menus}
 	cases := []struct {
 		name          string
 		width, height int
-		app           *app
+		app           *App
 	}{
 		{"login-1440x900.png", 1440, 900, login},
 		{"workbench-1440x900.png", 1440, 900, workbench},
@@ -123,7 +123,7 @@ func TestVisualBaselines(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			tt := ui.NewTester(tc.app.view, tc.width, tc.height)
+			tt := ui.NewTester(tc.app.View, tc.width, tc.height)
 			// 品牌位图首次进入渲染树后再推进一帧，确保 golden 不受纹理上传时序影响。
 			tt.Frame()
 			path := filepath.Join("testdata", tc.name)

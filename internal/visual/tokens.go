@@ -9,7 +9,7 @@ const (
 	ControlHeight      = 44
 	ControlRadius      = 6
 
-	PortalHeaderHeight = 76
+	PortalHeaderHeight = 56
 	HexWidth           = 144
 	HexHeight          = 154
 	HexGap             = 8

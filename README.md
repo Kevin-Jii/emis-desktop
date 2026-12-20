@@ -57,21 +57,20 @@ Go 工具链按 `go.mod` 的 `1.27.4` 自动下载。界面由 [MyGo](https://gi
 ## 目录
 
 ```text
-main.go                 进程入口，读取平台地址并创建窗口
-app.go                  登录、会话、工作台和管理页状态
-view.go                 登录与工作台界面
-admin_view.go           平台管理页面
-theme.go                登录浅色主题，以及工作台浅色/深色主题
-launcher.go             业务项目浏览器启动
+main.go                 进程入口，只做装配（根目录唯一 Go 文件）
+internal/app/           界面状态与业务动作：会话/工作台/平台管理/知识库（按域分文件）
+internal/app/assets/    嵌入的品牌图
+internal/app/testdata/  登录和工作台视觉基线
+internal/desktop/       系统适配器：安全存储/外部打开/文件对话框/本地偏好
 internal/api/           平台 HTTP 客户端
 internal/icons/         Lucide 图标库与按名称取用的封装
 internal/visual/        与 Web 登录页、工作台对齐的尺寸和颜色令牌
 internal/loading/       全局加载遮罩
 internal/overlay/       对话框和抽屉
-resources/              品牌图标
-testdata/               登录和工作台视觉基线
+resources/              应用图标
 docs/images/            README 展示用的登录和工作台截图
 docs/visual-contract.md 登录与工作台视觉约定
+docs/CODE_STYLE.md      编码规范（分层、命名、异步、错误、测试）
 mygo.json               应用名、标识和版本
 ```
 

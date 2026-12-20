@@ -1,17 +1,18 @@
-package main
+package app
 
 import (
 	"image"
 	"testing"
+	"time"
 
 	"emis-desktop/internal/api"
 
 	"github.com/egoist/mygo/ui"
 )
 
-func TestPlatformSidebarUsesIconNavAndThemeToggle(t *testing.T) {
+func TestPlatformSidebarUsesIconNav(t *testing.T) {
 	prefs := &memoryPrefs{}
-	a := newApp(&fakeAPI{}, &memorySecrets{}, prefs)
+	a := New(&fakeAPI{}, &memorySecrets{}, prefs)
 	a.showWorkbench("token", api.User{RealName: "管理员", EmployeeNo: "A001"}, nil, []api.PortalMenuGroup{
 		{Key: "assets", Name: "项目资产", Items: []api.PortalMenu{
 			{ID: 10, GroupName: "项目资产", Name: "院区配置", Path: "/campuses"},
@@ -29,32 +30,23 @@ func TestPlatformSidebarUsesIconNavAndThemeToggle(t *testing.T) {
 		}},
 	})
 	a.openPlatformMenu(api.PortalMenu{ID: 12, GroupName: "权限治理", Name: "用户与工号", Path: "/users"})
-	tt := ui.NewTester(a.view, 1280, 800)
+	tt := ui.NewTester(a.View, 1280, 800)
 	tt.Frame()
-	for _, want := range []string{"工作台", "院区配置", "用户与工号", "系统设置", "数据字典", "浅色", "深色"} {
+	for _, want := range []string{"工作台", "权限治理", "用户与工号", "角色权限", "部门管理"} {
 		if !tt.HasText(want) {
 			t.Fatalf("侧边栏或主题按钮缺少 %q: %q", want, tt.Texts())
+		}
+	}
+	for _, hidden := range []string{"院区配置", "项目管理", "数据字典", "知识库"} {
+		if tt.HasText(hidden) {
+			t.Fatalf("权限治理页面不应显示其他分组菜单 %q: %q", hidden, tt.Texts())
 		}
 	}
 	if tt.HasText("⌂  工作台") {
 		t.Fatalf("侧边栏仍在使用旧的图标文字: %q", tt.Texts())
 	}
-	if a.currentTheme() != themeDark {
-		t.Fatalf("默认应为深色主题，得到 %s", a.currentTheme())
-	}
-	if err := tt.Click("浅色"); err != nil {
-		t.Fatalf("点击浅色: %v", err)
-	}
-	tt.Frame()
-	if a.currentTheme() != themeLight || prefs.theme != themeLight {
-		t.Fatalf("浅色主题未生效: mode=%s prefs=%s", a.currentTheme(), prefs.theme)
-	}
-	if err := tt.Click("深色"); err != nil {
-		t.Fatalf("点击深色: %v", err)
-	}
-	tt.Frame()
-	if a.currentTheme() != themeDark {
-		t.Fatalf("深色主题未恢复: %s", a.currentTheme())
+	if tt.HasText("浅色") || tt.HasText("深色") {
+		t.Fatalf("顶栏不应再有浅色/深色按钮: %q", tt.Texts())
 	}
 	if err := tt.Click("工作台"); err != nil {
 		t.Fatalf("点击工作台: %v", err)
@@ -65,10 +57,66 @@ func TestPlatformSidebarUsesIconNavAndThemeToggle(t *testing.T) {
 	}
 }
 
+func TestAccountMenuThemeSwitchTogglesTheme(t *testing.T) {
+	prefs := &memoryPrefs{}
+	a := New(&fakeAPI{}, &memorySecrets{}, prefs)
+	a.showWorkbench("token", api.User{RealName: "系统管理员", EmployeeNo: "admin"}, nil, nil)
+	tt := ui.NewTester(a.View, 1280, 800)
+	tt.Frame()
+	if tt.HasText("浅色") || tt.HasText("深色") {
+		t.Fatalf("navbar 不应再有浅色/深色按钮: %q", tt.Texts())
+	}
+	if err := tt.Click("账户菜单"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.currentTheme() != themeDark {
+		t.Fatalf("默认应为深色主题，得到 %s", a.currentTheme())
+	}
+	if err := tt.Click("深色模式"); err != nil {
+		t.Fatalf("点击主题开关: %v", err)
+	}
+	tt.Frame()
+	if a.currentTheme() != themeLight || prefs.theme != themeLight {
+		t.Fatalf("开关切浅色未生效: mode=%s prefs=%s", a.currentTheme(), prefs.theme)
+	}
+	if err := tt.Click("深色模式"); err != nil {
+		t.Fatalf("再次点击主题开关: %v", err)
+	}
+	tt.Frame()
+	if a.currentTheme() != themeDark || prefs.theme != themeDark {
+		t.Fatalf("开关切回深色未生效: mode=%s prefs=%s", a.currentTheme(), prefs.theme)
+	}
+}
+
+func TestPlatformSidebarShowsOnlySettingsGroup(t *testing.T) {
+	a := New(&fakeAPI{}, &memorySecrets{}, &memoryPrefs{})
+	a.showWorkbench("token", api.User{RealName: "管理员", EmployeeNo: "A001"}, nil, []api.PortalMenuGroup{
+		{Key: "assets", Name: "项目资产", Items: []api.PortalMenu{
+			{ID: 10, GroupKey: "assets", GroupName: "项目资产", Name: "院区配置", Path: "/campuses"},
+		}},
+		{Key: "settings", Name: "系统设置", Items: []api.PortalMenu{
+			{ID: 11, GroupKey: "settings", GroupName: "系统设置", Name: "数据字典", Path: "/dictionaries"},
+			{ID: 15, GroupKey: "settings", GroupName: "系统设置", Name: "知识库", Path: "/knowledge-base"},
+		}},
+	})
+	a.openPlatformMenu(api.PortalMenu{ID: 11, GroupKey: "settings", GroupName: "系统设置", Name: "数据字典", Path: "/dictionaries"})
+	tt := ui.NewTester(a.View, 1280, 800)
+	tt.Frame()
+	for _, want := range []string{"工作台", "系统设置", "数据字典", "知识库"} {
+		if !tt.HasText(want) {
+			t.Fatalf("系统设置侧边栏缺少 %q: %q", want, tt.Texts())
+		}
+	}
+	if tt.HasText("院区配置") {
+		t.Fatalf("系统设置页面不应显示项目资产菜单: %q", tt.Texts())
+	}
+}
+
 func TestLoginControlsStayLightOnDarkAppearance(t *testing.T) {
-	a := newApp(&fakeAPI{}, &memorySecrets{}, &memoryPrefs{username: "admin", theme: themeDark})
+	a := New(&fakeAPI{}, &memorySecrets{}, &memoryPrefs{username: "admin", theme: themeDark})
 	a.showLogin("")
-	tt := ui.NewTesterWith(a.view, 1280, 800, ui.TesterOptions{Dark: true})
+	tt := ui.NewTesterWith(a.View, 1280, 800, ui.TesterOptions{Dark: true})
 	rect, ok := tt.Find("工号")
 	if !ok {
 		t.Fatalf("找不到工号输入框: %q", tt.Texts())
@@ -87,9 +135,28 @@ func TestLoginControlsStayLightOnDarkAppearance(t *testing.T) {
 	}
 }
 
+func TestThemeSwitchBlendsPalette(t *testing.T) {
+	now := time.Date(2026, 12, 21, 9, 30, 0, 0, time.Local)
+	a := New(&fakeAPI{}, &memorySecrets{}, &memoryPrefs{})
+	a.now = func() time.Time { return now }
+	a.setThemeMode(themeLight)
+	if a.currentTheme() != themeLight {
+		t.Fatalf("主题未切到浅色: %s", a.currentTheme())
+	}
+	a.applyAppearance(nil)
+	if portalBG == ui.Hex("#f5f7fb") {
+		t.Fatal("主题切换开始时不应立刻变成浅色背景")
+	}
+	now = now.Add(themeTransition)
+	a.applyAppearance(nil)
+	if portalBG != ui.Hex("#f5f7fb") || a.themeFrom != "" {
+		t.Fatalf("过渡结束后应为浅色背景: bg=%#v from=%q", portalBG, a.themeFrom)
+	}
+}
+
 func TestThemePreferenceRestoredOnNewApp(t *testing.T) {
 	prefs := &memoryPrefs{theme: themeLight}
-	a := newApp(&fakeAPI{}, &memorySecrets{}, prefs)
+	a := New(&fakeAPI{}, &memorySecrets{}, prefs)
 	if a.currentTheme() != themeLight {
 		t.Fatalf("未恢复已保存的浅色主题: %s", a.currentTheme())
 	}
@@ -138,11 +205,11 @@ func TestTableRowHoverUsesLighterBackground(t *testing.T) {
 			Permissions: permissions,
 		},
 	}
-	a := newApp(service, &memorySecrets{}, &memoryPrefs{})
+	a := New(service, &memorySecrets{}, &memoryPrefs{})
 	a.async = func(fn func()) { fn() }
 	a.showWorkbench("token", api.User{EmployeeNo: "A001"}, nil, nil)
 	a.openPlatformMenu(api.PortalMenu{ID: 12, GroupName: "权限治理", Name: "用户与工号", Path: "/users"})
-	tt := ui.NewTester(a.view, 1280, 900)
+	tt := ui.NewTester(a.View, 1280, 900)
 	tt.Frame()
 	rect, ok := tt.Find("张护士")
 	if !ok {

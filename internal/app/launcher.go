@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"fmt"
@@ -28,7 +28,7 @@ func projectLaunchURL(project api.Project, token string) (string, error) {
 	return parsed.String(), nil
 }
 
-func (a *app) launchPlatformPath(path, invalidMessage, openErrorPrefix string) {
+func (a *App) launchPlatformPath(path, invalidMessage, openErrorPrefix string) {
 	target, err := a.api.ResolveURL(path)
 	if err == nil {
 		parsed, parseErr := url.Parse(target)
@@ -52,7 +52,7 @@ func (a *app) launchPlatformPath(path, invalidMessage, openErrorPrefix string) {
 	a.errorMessage = ""
 }
 
-func (a *app) launchProject(project api.Project) {
+func (a *App) launchProject(project api.Project) {
 	target, err := projectLaunchURL(project, a.token)
 	if err != nil {
 		a.errorMessage = err.Error()

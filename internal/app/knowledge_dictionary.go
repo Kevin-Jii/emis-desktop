@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"context"
@@ -29,7 +29,7 @@ func knowledgeDictionaryTitle(path string) string {
 	return "手术字典"
 }
 
-func (a *app) loadKnowledgeDictionaryAdmin() {
+func (a *App) loadKnowledgeDictionaryAdmin() {
 	resource := knowledgeDictionaryResource(a.activeMenu.Path)
 	if resource == "" {
 		return
@@ -72,7 +72,7 @@ func (a *app) loadKnowledgeDictionaryAdmin() {
 			}
 			a.projects = projects
 			a.knowledgeDictionaryProjectID = selectedID
-			a.knowledgeDictionaryProjectSelection = a.knowledgeDictionaryProjectLabel(selectedID)
+			a.knowledgeDictionaryProjectSelection = a.projectLabel(selectedID)
 			a.knowledgeDictionaryEntries = pageData.Entries
 			a.knowledgeDictionaryTotal = pageData.Total
 			a.knowledgeDictionaryActive = pageData.ActiveCount
@@ -92,16 +92,7 @@ func (a *app) loadKnowledgeDictionaryAdmin() {
 	})
 }
 
-func (a *app) knowledgeDictionaryProjectLabel(id int64) string {
-	for _, project := range a.projects {
-		if project.ID == id {
-			return project.Name + "（" + project.Code + "）"
-		}
-	}
-	return ""
-}
-
-func (a *app) selectKnowledgeDictionaryProject(id int64) {
+func (a *App) selectKnowledgeDictionaryProject(id int64) {
 	if id <= 0 || id == a.knowledgeDictionaryProjectID {
 		return
 	}
@@ -112,7 +103,7 @@ func (a *app) selectKnowledgeDictionaryProject(id int64) {
 	a.loadKnowledgeDictionaryAdmin()
 }
 
-func (a *app) openKnowledgeDictionaryForm(entry *api.KnowledgeDictionaryEntry) {
+func (a *App) openKnowledgeDictionaryForm(entry *api.KnowledgeDictionaryEntry) {
 	a.knowledgeDictionaryFormOpen, a.adminEditingID, a.knowledgeDictionaryVersion = true, 0, 0
 	a.knowledgeDictionaryCode, a.knowledgeDictionaryName, a.knowledgeDictionaryPinyin = "", "", ""
 	a.knowledgeDictionaryWubi, a.knowledgeDictionaryComment, a.knowledgeDictionaryOrder = "", "", "0"
@@ -129,7 +120,7 @@ func (a *app) openKnowledgeDictionaryForm(entry *api.KnowledgeDictionaryEntry) {
 	a.knowledgeDictionaryStatusForm = dictionaryStatusLabel(entry.Status)
 }
 
-func (a *app) submitKnowledgeDictionary() {
+func (a *App) submitKnowledgeDictionary() {
 	if a.adminLoading {
 		return
 	}
@@ -189,7 +180,7 @@ func (a *app) submitKnowledgeDictionary() {
 	})
 }
 
-func (a *app) importKnowledgeDictionary() {
+func (a *App) importKnowledgeDictionary() {
 	if a.adminLoading || a.files == nil {
 		return
 	}
@@ -205,7 +196,7 @@ func (a *app) importKnowledgeDictionary() {
 	a.importKnowledgeDictionaryFromPath(path)
 }
 
-func (a *app) importKnowledgeDictionaryFromPath(path string) {
+func (a *App) importKnowledgeDictionaryFromPath(path string) {
 	if a.adminLoading {
 		return
 	}
@@ -244,7 +235,7 @@ func (a *app) importKnowledgeDictionaryFromPath(path string) {
 	})
 }
 
-func (a *app) exportKnowledgeDictionary() {
+func (a *App) exportKnowledgeDictionary() {
 	if a.adminLoading || a.files == nil {
 		return
 	}
@@ -260,7 +251,7 @@ func (a *app) exportKnowledgeDictionary() {
 	a.exportKnowledgeDictionaryToPath(path)
 }
 
-func (a *app) exportKnowledgeDictionaryToPath(path string) {
+func (a *App) exportKnowledgeDictionaryToPath(path string) {
 	if a.adminLoading {
 		return
 	}

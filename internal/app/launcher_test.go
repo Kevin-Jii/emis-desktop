@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"errors"
@@ -46,7 +46,7 @@ func TestProjectLaunchURLRejectsUnsafeOrIncompleteInput(t *testing.T) {
 
 func TestLaunchProjectReportsShellError(t *testing.T) {
 	opener := &fakeOpener{err: errors.New("blocked")}
-	a := &app{token: "token", opener: opener}
+	a := &App{token: "token", opener: opener}
 	a.launchProject(api.Project{ID: 1, Name: "急诊", BaseURL: "https://business.example"})
 	if opener.target == "" || a.errorMessage != "无法打开项目入口：blocked" {
 		t.Fatalf("启动错误状态不正确: target=%q error=%q", opener.target, a.errorMessage)

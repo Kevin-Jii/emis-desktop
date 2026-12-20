@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"bytes"
@@ -42,7 +42,7 @@ func platformFileStatusValue(label string) string {
 	}
 }
 
-func (a *app) loadPlatformFilesAdmin() {
+func (a *App) loadPlatformFilesAdmin() {
 	a.adminLoadID++
 	loadID := a.adminLoadID
 	a.adminLoading, a.adminError = true, ""
@@ -81,7 +81,7 @@ func (a *app) loadPlatformFilesAdmin() {
 			}
 			a.projects = projects
 			a.platformFileProjectID = selectedID
-			a.platformFileProjectSelection = a.knowledgeBaseProjectLabel(selectedID)
+			a.platformFileProjectSelection = a.projectLabel(selectedID)
 			a.platformFiles = pageData.Files
 			a.platformFileTotal = pageData.Total
 			a.platformFilePage = pageData.Page
@@ -98,7 +98,7 @@ func (a *app) loadPlatformFilesAdmin() {
 	})
 }
 
-func (a *app) selectPlatformFileProject(id int64) {
+func (a *App) selectPlatformFileProject(id int64) {
 	if id <= 0 || id == a.platformFileProjectID {
 		return
 	}
@@ -109,7 +109,7 @@ func (a *app) selectPlatformFileProject(id int64) {
 	a.loadPlatformFilesAdmin()
 }
 
-func (a *app) openPlatformFileUploadForm() {
+func (a *App) openPlatformFileUploadForm() {
 	a.platformFileFormOpen, a.adminError = true, ""
 	a.platformFileUploadName, a.platformFileUploadPath = "", ""
 	if strings.TrimSpace(a.platformFileUploadPurpose) == "" {
@@ -118,7 +118,7 @@ func (a *app) openPlatformFileUploadForm() {
 	a.platformFileUploadBusinessType, a.platformFileUploadBusinessID = "", ""
 }
 
-func (a *app) choosePlatformFileUpload() {
+func (a *App) choosePlatformFileUpload() {
 	if a.files == nil {
 		return
 	}
@@ -134,7 +134,7 @@ func (a *app) choosePlatformFileUpload() {
 	a.platformFileUploadName = filepath.Base(path)
 }
 
-func (a *app) uploadPlatformFile() {
+func (a *App) uploadPlatformFile() {
 	if a.adminLoading {
 		return
 	}
@@ -198,7 +198,7 @@ func (a *app) uploadPlatformFile() {
 	})
 }
 
-func (a *app) downloadPlatformFile(file api.PlatformFile) {
+func (a *App) downloadPlatformFile(file api.PlatformFile) {
 	if a.adminLoading || a.files == nil || file.ID <= 0 {
 		return
 	}
@@ -213,7 +213,7 @@ func (a *app) downloadPlatformFile(file api.PlatformFile) {
 	a.downloadPlatformFileToPath(file, path)
 }
 
-func (a *app) downloadPlatformFileToPath(file api.PlatformFile, path string) {
+func (a *App) downloadPlatformFileToPath(file api.PlatformFile, path string) {
 	if a.adminLoading || a.platformFileProjectID <= 0 || file.ID <= 0 {
 		return
 	}

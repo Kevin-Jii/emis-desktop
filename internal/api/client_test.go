@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,13 +12,17 @@ import (
 )
 
 func TestLoginAndAuthenticatedRequests(t *testing.T) {
-	var sawProjects, sawProjectCreate, sawProjectUpdate, sawProjectDelete, sawMenus, sawProjectMenuOptions, sawProjectMenuCreate, sawProjectMenuUpdate, sawProjectMenuDelete, sawAppOptions, sawAppCreate, sawAppUpdate, sawAppDelete, sawAppCatalog, sawAppCopy, sawAppMenus, sawAppMenuCreate, sawAppMenuUpdate, sawAppMenuDelete, sawAppMenuReorder, sawAdminResources, sawAdminRows, sawUserOptions, sawDepartmentOptions, sawRoleOptions, sawRolePolicy, sawAdminCreate, sawAdminUpdate, sawAdminDelete, sawNotifications, sawRead, sawReadAll, sawProfile, sawPassword, sawLogout bool
+	var sawProjects, sawBoundProjects, sawProjectCreate, sawProjectUpdate, sawProjectDelete, sawMenus, sawProjectMenuOptions, sawProjectMenuCreate, sawProjectMenuUpdate, sawProjectMenuDelete, sawAppOptions, sawAppCreate, sawAppUpdate, sawAppDelete, sawAppCatalog, sawAppCopy, sawAppMenus, sawAppMenuCreate, sawAppMenuUpdate, sawAppMenuDelete, sawAppMenuReorder, sawAdminResources, sawAdminRows, sawUserOptions, sawDepartmentOptions, sawRoleOptions, sawRolePolicy, sawAdminCreate, sawAdminUpdate, sawAdminDelete, sawNotifications, sawRead, sawReadAll, sawProfile, sawPassword, sawLogout bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/v1/auth/login":
 			if r.Method != http.MethodPost || !strings.Contains(r.Header.Get("Content-Type"), "application/json") {
 				t.Fatalf("登录请求不符合契约: %s %s", r.Method, r.Header.Get("Content-Type"))
+			}
+			body, _ := io.ReadAll(r.Body)
+			if !strings.Contains(string(body), `"sliderVerification":"100"`) {
+				t.Errorf("登录请求缺少滑块验证: %s", body)
 			}
 			_, _ = w.Write([]byte(`{"code":200,"message":"success","data":{"accessToken":"secret","tokenType":"Bearer","expiresIn":3600,"user":{"userId":7,"employeeNo":"A001","empName":"测试用户"}}}`))
 		case "/api/v1/projects":
@@ -27,6 +32,9 @@ func TestLoginAndAuthenticatedRequests(t *testing.T) {
 			if r.Method == http.MethodPost {
 				sawProjectCreate = true
 				_, _ = w.Write([]byte(`{"code":200,"message":"success","data":{"id":3,"code":"PRJ-3","name":"新项目","baseUrl":"https://new.test","enabled":true}}`))
+			} else if r.URL.Query().Get("bound") == "1" {
+				sawBoundProjects = true
+				_, _ = w.Write([]byte(`{"code":200,"message":"success","data":[{"id":2,"code":"ER","name":"急诊系统","baseUrl":"http://er.test","enabled":true}]}`))
 			} else {
 				sawProjects = true
 				_, _ = w.Write([]byte(`{"code":200,"message":"success","data":[{"id":2,"code":"ER","name":"急诊系统","baseUrl":"http://er.test","enabled":true}]}`))
@@ -181,13 +189,17 @@ func TestLoginAndAuthenticatedRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	login, err := client.Login(context.Background(), " A001 ", "password")
+	login, err := client.Login(context.Background(), " A001 ", "password", "100")
 	if err != nil || login.AccessToken != "secret" || login.User.RealName != "测试用户" {
 		t.Fatalf("登录响应错误: %#v, %v", login, err)
 	}
 	projects, err := client.Projects(context.Background(), login.AccessToken)
 	if err != nil || len(projects) != 1 || projects[0].Name != "急诊系统" {
 		t.Fatalf("项目响应错误: %#v, %v", projects, err)
+	}
+	boundProjects, err := client.BoundProjects(context.Background(), login.AccessToken)
+	if err != nil || len(boundProjects) != 1 || !sawBoundProjects {
+		t.Fatalf("绑定项目响应错误: %#v, %v, sawBound=%v", boundProjects, err, sawBoundProjects)
 	}
 	createdProject, err := client.CreateProject(context.Background(), login.AccessToken, Project{Name: "新项目", BaseURL: "https://new.test", Enabled: true})
 	if err != nil || createdProject.ID != 3 {
@@ -316,6 +328,31 @@ func TestLoginAndAuthenticatedRequests(t *testing.T) {
 	}
 	if !sawProjects || !sawProjectCreate || !sawProjectUpdate || !sawProjectDelete || !sawMenus || !sawProjectMenuOptions || !sawProjectMenuCreate || !sawProjectMenuUpdate || !sawProjectMenuDelete || !sawAppOptions || !sawAppCreate || !sawAppUpdate || !sawAppDelete || !sawAppCatalog || !sawAppCopy || !sawAppMenus || !sawAppMenuCreate || !sawAppMenuUpdate || !sawAppMenuDelete || !sawAppMenuReorder || !sawAdminResources || !sawAdminRows || !sawUserOptions || !sawDepartmentOptions || !sawRoleOptions || !sawRolePolicy || !sawAdminCreate || !sawAdminUpdate || !sawAdminDelete || !sawNotifications || !sawRead || !sawReadAll || !sawProfile || !sawPassword || !sawLogout {
 		t.Fatal("未完成认证请求")
+	}
+}
+
+func TestHealthProbesHealthz(t *testing.T) {
+	online := true
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" || r.Method != http.MethodGet {
+			t.Errorf("健康检查请求错误: %s %s", r.Method, r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if online {
+			_, _ = w.Write([]byte(`{"code":200,"status":"ok","service":"emis-platform"}`))
+		} else {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"code":503,"status":"error"}`))
+		}
+	}))
+	defer server.Close()
+	client, _ := NewClient(server.URL, server.Client())
+	if err := client.Health(context.Background()); err != nil {
+		t.Fatalf("在线探活失败: %v", err)
+	}
+	online = false
+	if err := client.Health(context.Background()); err == nil {
+		t.Fatal("离线探活应返回错误")
 	}
 }
 

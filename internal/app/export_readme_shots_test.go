@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"image/png"
@@ -17,12 +17,12 @@ func TestExportReadmeScreenshots(t *testing.T) {
 		t.Skip()
 	}
 	fixed := func() time.Time { return time.Date(2026, 12, 21, 9, 30, 0, 0, time.Local) }
-	dir := filepath.Join("docs", "images")
+	dir := filepath.Join("..", "..", "docs", "images")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	login := newApp(&fakeAPI{}, &memorySecrets{}, &memoryPrefs{username: "admin"})
+	login := New(&fakeAPI{}, &memorySecrets{}, &memoryPrefs{username: "admin"})
 	login.showLogin("")
 	login.username = "admin"
 	login.remember = true
@@ -58,24 +58,24 @@ func TestExportReadmeScreenshots(t *testing.T) {
 			{ID: 21, Name: "系统日志", Path: "/logs"},
 		}},
 	}
-	workbench := &app{
-		screen: screenWorkbench, token: "token", opener: &fakeOpener{}, now: fixed,
-		user: api.User{RealName: "系统管理员", EmployeeNo: "admin"},
+	workbench := &App{
+		screen: screenWorkbench, platformOnline: true, token: "token", opener: &fakeOpener{}, now: fixed,
+		user:     api.User{RealName: "系统管理员", EmployeeNo: "admin"},
 		projects: projects, menuGroups: menus, themeMode: themeDark,
 	}
 	writeShot(t, workbench, 1440, 900, filepath.Join(dir, "workbench.png"))
 
-	light := &app{
-		screen: screenWorkbench, token: "token", opener: &fakeOpener{}, now: fixed,
-		user: api.User{RealName: "系统管理员", EmployeeNo: "admin"},
+	light := &App{
+		screen: screenWorkbench, platformOnline: true, token: "token", opener: &fakeOpener{}, now: fixed,
+		user:     api.User{RealName: "系统管理员", EmployeeNo: "admin"},
 		projects: projects, menuGroups: menus, themeMode: themeLight,
 	}
 	writeShot(t, light, 1440, 900, filepath.Join(dir, "workbench-light.png"))
 }
 
-func writeShot(t *testing.T, app *app, width, height int, path string) {
+func writeShot(t *testing.T, app *App, width, height int, path string) {
 	t.Helper()
-	tt := ui.NewTester(app.view, width, height)
+	tt := ui.NewTester(app.View, width, height)
 	tt.Frame()
 	file, err := os.Create(path)
 	if err != nil {

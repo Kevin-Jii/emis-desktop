@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"fmt"
@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *app) knowledgeBaseAdminView(c *ui.Context) {
+func (a *App) knowledgeBaseAdminView(c *ui.Context) {
 	permission := a.knowledgeBasePermissions
 	if a.knowledgeBaseView == "" {
 		a.knowledgeBaseView = "content"
@@ -64,7 +64,7 @@ func (a *app) knowledgeBaseAdminView(c *ui.Context) {
 	a.knowledgeBaseTreePanel(c, permission)
 }
 
-func (a *app) knowledgeBaseTreePanel(c *ui.Context, permission api.AdminPermissions) {
+func (a *App) knowledgeBaseTreePanel(c *ui.Context, permission api.AdminPermissions) {
 	ui.Column(c).Grow(1).Gap(10).FillWidth().FillHeight().Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			labels := make([]string, 0, len(a.knowledgeBaseWorkspace.Libraries))
@@ -170,7 +170,7 @@ func (a *app) knowledgeBaseTreePanel(c *ui.Context, permission api.AdminPermissi
 	})
 }
 
-func (a *app) knowledgeBasePermissionsView(c *ui.Context, permission api.AdminPermissions) {
+func (a *App) knowledgeBasePermissionsView(c *ui.Context, permission api.AdminPermissions) {
 	if len(a.knowledgeBaseWorkspace.Departments) == 0 {
 		ui.Text(c, "暂无可授权的部门").TextColor(portalMuted)
 		return
@@ -210,7 +210,7 @@ func (a *app) knowledgeBasePermissionsView(c *ui.Context, permission api.AdminPe
 	}
 }
 
-func (a *app) knowledgeBaseLibraryDialog(c *ui.Context) {
+func (a *App) knowledgeBaseLibraryDialog(c *ui.Context) {
 	overlay.DialogWith(c, &a.knowledgeBaseLibraryFormOpen, overlay.Options{Width: 620}, func() {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
 			title := "新增知识库"
@@ -218,7 +218,7 @@ func (a *app) knowledgeBaseLibraryDialog(c *ui.Context) {
 				title = "编辑知识库"
 			}
 			ui.Text(c, title).FontSize(20).Bold()
-			ui.Text(c, "所属项目："+a.knowledgeBaseProjectLabel(a.knowledgeBaseProjectID)).FontSize(11).TextColor(portalCyan)
+			ui.Text(c, "所属项目："+a.projectLabel(a.knowledgeBaseProjectID)).FontSize(11).TextColor(portalCyan)
 			ui.Form(c, func() {
 				ui.Field(c, "编码", func() {
 					editing := a.adminEditingID > 0
@@ -255,7 +255,7 @@ func (a *app) knowledgeBaseLibraryDialog(c *ui.Context) {
 	})
 }
 
-func (a *app) knowledgeBaseNodeDialog(c *ui.Context) {
+func (a *App) knowledgeBaseNodeDialog(c *ui.Context) {
 	overlay.DialogWith(c, &a.knowledgeBaseFormOpen, overlay.Options{Width: 640, MaxHeight: 720}, func() {
 		if a.knowledgeBaseFormKind != "node" {
 			return
@@ -269,7 +269,7 @@ func (a *app) knowledgeBaseNodeDialog(c *ui.Context) {
 			ui.Row(c).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Gap(3).Children(func() {
 					ui.Text(c, title).FontSize(18).Bold()
-					ui.Text(c, "所属项目："+a.knowledgeBaseProjectLabel(a.knowledgeBaseProjectID)).FontSize(11).TextColor(portalCyan)
+					ui.Text(c, "所属项目："+a.projectLabel(a.knowledgeBaseProjectID)).FontSize(11).TextColor(portalCyan)
 				})
 				ui.Row(c).Gap(8).Children(func() {
 					if a.adminEditingID > 0 && permission.Create && ui.Button(c, "新增子节点").Clicked() {
@@ -358,7 +358,7 @@ func (a *app) knowledgeBaseNodeDialog(c *ui.Context) {
 	})
 }
 
-func (a *app) knowledgeBaseOptionsLimitHint() string {
+func (a *App) knowledgeBaseOptionsLimitHint() string {
 	count := 0
 	if node, ok := a.selectedKnowledgeBaseNode(); ok {
 		count = node.OptionCount
@@ -369,7 +369,7 @@ func (a *app) knowledgeBaseOptionsLimitHint() string {
 	return fmt.Sprintf("该节点有 %d 条选项，超过页面编辑上限 %d 条，请使用导入或导出 Excel 维护选项。", count, knowledgeBaseInlineOptionLimit)
 }
 
-func (a *app) knowledgeBaseOptionsDrawer(c *ui.Context) {
+func (a *App) knowledgeBaseOptionsDrawer(c *ui.Context) {
 	if !a.knowledgeBaseFormOpen || a.knowledgeBaseFormKind != "node" {
 		return
 	}
@@ -437,7 +437,7 @@ func (a *app) knowledgeBaseOptionsDrawer(c *ui.Context) {
 	})
 }
 
-func (a *app) platformFilesAdminView(c *ui.Context) {
+func (a *App) platformFilesAdminView(c *ui.Context) {
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 		labels := make([]string, 0, len(a.projects))
 		for _, project := range a.projects {
@@ -515,11 +515,11 @@ func (a *app) platformFilesAdminView(c *ui.Context) {
 	}
 }
 
-func (a *app) platformFileDialog(c *ui.Context) {
+func (a *App) platformFileDialog(c *ui.Context) {
 	ui.Modal(c, &a.platformFileFormOpen, func() {
 		ui.Column(c).Width(480).Gap(12).Children(func() {
 			ui.Text(c, "上传文件").FontSize(18).Bold()
-			ui.Text(c, "所属项目："+a.knowledgeBaseProjectLabel(a.platformFileProjectID)).FontSize(11).TextColor(portalCyan)
+			ui.Text(c, "所属项目："+a.projectLabel(a.platformFileProjectID)).FontSize(11).TextColor(portalCyan)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				name := a.platformFileUploadName
 				if name == "" {
@@ -544,6 +544,154 @@ func (a *app) platformFileDialog(c *ui.Context) {
 				}
 				if ui.PrimaryButton(c, "开始上传").Disabled(a.adminLoading).Clicked() {
 					a.uploadPlatformFile()
+				}
+			})
+		})
+	})
+}
+
+func (a *App) knowledgeDictionaryAdminView(c *ui.Context) {
+	title := knowledgeDictionaryTitle(a.activeMenu.Path)
+	permission := a.knowledgeDictionaryPermissions
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		labels := make([]string, 0, len(a.projects))
+		for _, project := range a.projects {
+			labels = append(labels, project.Name+"（"+project.Code+"）")
+		}
+		ui.Select(c.Key("dictionary-project"), &a.knowledgeDictionaryProjectSelection, labels).Label("所属项目").Width(250)
+		for _, project := range a.projects {
+			if a.knowledgeDictionaryProjectSelection == project.Name+"（"+project.Code+"）" && project.ID != a.knowledgeDictionaryProjectID {
+				a.selectKnowledgeDictionaryProject(project.ID)
+			}
+		}
+		ui.TextInput(c.Key("dictionary-search"), &a.knowledgeDictionaryKeyword).Placeholder("搜索编码、名称、拼音码或五笔码").Width(260)
+		ui.Select(c.Key("dictionary-status"), &a.knowledgeDictionaryStatusLabel, []string{"全部", "正常", "停用"}).Label("状态").Width(120)
+		if mapped := knowledgeDictionaryStatusValue(a.knowledgeDictionaryStatusLabel); mapped != a.knowledgeDictionaryStatus {
+			a.knowledgeDictionaryStatus = mapped
+			a.knowledgeDictionaryPage = 1
+			a.loadKnowledgeDictionaryAdmin()
+		}
+		if ui.Button(c, "查询").Disabled(a.adminLoading).Clicked() {
+			a.knowledgeDictionaryPage = 1
+			a.loadKnowledgeDictionaryAdmin()
+		}
+		if ui.Button(c, "刷新").Disabled(a.adminLoading).Clicked() {
+			a.loadKnowledgeDictionaryAdmin()
+		}
+		ui.Spacer(c)
+		if permission.Update && a.knowledgeDictionaryProjectID > 0 && ui.Button(c, "导入 Excel").Disabled(a.adminLoading).Clicked() {
+			a.importKnowledgeDictionary()
+		}
+		if permission.Read && a.knowledgeDictionaryProjectID > 0 && ui.Button(c, "导出 Excel").Disabled(a.adminLoading).Clicked() {
+			a.exportKnowledgeDictionary()
+		}
+		if permission.Create && a.knowledgeDictionaryProjectID > 0 && ui.PrimaryButton(c, "新增"+title).Clicked() {
+			a.openKnowledgeDictionaryForm(nil)
+		}
+	})
+	a.knowledgeDictionaryDialog(c)
+	a.deleteConfirmDialog(c)
+	if a.adminLoading && !a.knowledgeDictionaryFormOpen {
+		loading.Inline(c, "正在加载"+title+"…")
+		return
+	}
+	if a.adminError != "" && !a.knowledgeDictionaryFormOpen {
+		ui.Text(c, a.adminError).TextColor(loginDanger)
+		return
+	}
+	if len(a.projects) == 0 {
+		ui.Column(c).Grow(1).Center().Children(func() { ui.Text(c, "暂无可管理项目").FontSize(18).Bold() })
+		return
+	}
+	if len(a.knowledgeDictionaryEntries) == 0 {
+		ui.Column(c).Grow(1).Center().Children(func() { ui.Text(c, "当前筛选条件下暂无"+title+"条目").FontSize(18).Bold() })
+	} else {
+		adminTable(c, "knowledge-dictionary-table", func() {
+			a.adminRow(c, []string{"编码", "名称", "拼音码", "五笔码", "排序", "状态", "操作"}, true)
+			for _, entry := range a.knowledgeDictionaryEntries {
+				value := entry
+				styledTableRow(ui.Row(c).FillWidth().Padding(10, 12).Gap(12), false).Children(func() {
+					ui.Text(c, value.Code).Width(140).SingleLine()
+					ui.Text(c, value.Name).Width(220).SingleLine()
+					ui.Text(c, value.PinyinCode).Width(140).SingleLine()
+					ui.Text(c, value.WubiCode).Width(120).SingleLine()
+					ui.Text(c, strconv.Itoa(value.OrderNum)).Width(60)
+					ui.Text(c, dictionaryStatusLabel(value.Status)).Width(80)
+					ui.Row(c).Width(160).Gap(6).Children(func() {
+						if permission.Update && ui.Button(c.Key(fmt.Sprintf("dictionary-edit-%d", value.ID)), "编辑").Clicked() {
+							item := value
+							a.openKnowledgeDictionaryForm(&item)
+						}
+						if permission.Delete && ui.Button(c.Key(fmt.Sprintf("dictionary-delete-%d", value.ID)), "删除").Clicked() {
+							a.requestDelete(knowledgeDictionaryResource(a.activeMenu.Path), value.ID, value.Name+"（"+value.Code+"）")
+						}
+					})
+				})
+			}
+		})
+	}
+	a.knowledgeDictionaryPagination(c)
+}
+
+func (a *App) knowledgeDictionaryPagination(c *ui.Context) {
+	pages := a.knowledgeDictionaryTotalPages
+	if pages < 1 {
+		pages = 1
+	}
+	ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(10).Children(func() {
+		ui.Text(c, fmt.Sprintf("共 %d 条，启用 %d，停用 %d", a.knowledgeDictionaryTotal, a.knowledgeDictionaryActive, a.knowledgeDictionaryInactive)).FontSize(11).TextColor(portalMuted)
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "每页").FontSize(11).TextColor(portalMuted)
+			ui.Select(c.Key("dictionary-page-size"), &a.knowledgeDictionaryPageSizeLabel, []string{"20", "50", "100"}).Width(80)
+			if size, err := strconv.Atoi(a.knowledgeDictionaryPageSizeLabel); err == nil && size != a.knowledgeDictionaryPageSize && (size == 20 || size == 50 || size == 100) {
+				a.knowledgeDictionaryPageSize = size
+				a.knowledgeDictionaryPage = 1
+				a.loadKnowledgeDictionaryAdmin()
+			}
+			if ui.Button(c, "上一页").Disabled(a.adminLoading || a.knowledgeDictionaryPage <= 1).Clicked() {
+				a.knowledgeDictionaryPage--
+				a.loadKnowledgeDictionaryAdmin()
+			}
+			ui.Text(c, fmt.Sprintf("%d / %d", a.knowledgeDictionaryPage, pages)).TextColor(portalMuted)
+			if ui.Button(c, "下一页").Disabled(a.adminLoading || a.knowledgeDictionaryPage >= pages).Clicked() {
+				a.knowledgeDictionaryPage++
+				a.loadKnowledgeDictionaryAdmin()
+			}
+		})
+	})
+}
+
+func (a *App) knowledgeDictionaryDialog(c *ui.Context) {
+	ui.Modal(c, &a.knowledgeDictionaryFormOpen, func() {
+		ui.Column(c).Width(620).Gap(12).Children(func() {
+			title := "新增" + knowledgeDictionaryTitle(a.activeMenu.Path)
+			if a.adminEditingID > 0 {
+				title = "编辑" + knowledgeDictionaryTitle(a.activeMenu.Path)
+			}
+			ui.Text(c, title).FontSize(20).Bold()
+			ui.Text(c, "所属项目："+a.projectLabel(a.knowledgeDictionaryProjectID)).FontSize(11).TextColor(portalCyan)
+			ui.Row(c).Gap(12).Children(func() {
+				ui.TextInput(c.Key("dictionary-code"), &a.knowledgeDictionaryCode).Label("编码").Placeholder("请输入编码").Grow(1)
+				ui.TextInput(c.Key("dictionary-name"), &a.knowledgeDictionaryName).Label("名称").Grow(1)
+			})
+			ui.Row(c).Gap(12).Children(func() {
+				ui.TextInput(c.Key("dictionary-pinyin"), &a.knowledgeDictionaryPinyin).Label("拼音码").Grow(1)
+				ui.TextInput(c.Key("dictionary-wubi"), &a.knowledgeDictionaryWubi).Label("五笔码").Grow(1)
+			})
+			ui.Row(c).Gap(12).Children(func() {
+				ui.TextInput(c.Key("dictionary-order"), &a.knowledgeDictionaryOrder).Label("排序").Width(140)
+				ui.Select(c.Key("dictionary-form-status"), &a.knowledgeDictionaryStatusForm, []string{"正常", "停用"}).Label("状态").Width(140)
+			})
+			ui.TextInput(c.Key("dictionary-comment"), &a.knowledgeDictionaryComment).Label("备注").FillWidth()
+			if a.adminError != "" {
+				ui.Text(c, a.adminError).TextColor(loginDanger)
+			}
+			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
+				if ui.Button(c, "取消").Clicked() {
+					a.knowledgeDictionaryFormOpen = false
+				}
+				if ui.PrimaryButton(c, "保存").Disabled(a.adminLoading).Clicked() {
+					a.submitKnowledgeDictionary()
 				}
 			})
 		})

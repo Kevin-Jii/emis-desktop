@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"fmt"
@@ -28,7 +28,8 @@ var (
 	portalCyan   = ui.Hex("#55d7f0")
 )
 
-func (a *app) view(c *ui.Context) {
+// View 是窗口根界面，按 screen 分发登录、工作台与平台管理。
+func (a *App) View(c *ui.Context) {
 	a.applyAppearance(c)
 	switch a.screen {
 	case screenRestoring:
@@ -43,7 +44,7 @@ func (a *app) view(c *ui.Context) {
 	a.globalLoading(c)
 }
 
-func (a *app) globalLoading(c *ui.Context) {
+func (a *App) globalLoading(c *ui.Context) {
 	if !a.pending {
 		return
 	}
@@ -54,7 +55,7 @@ func (a *app) globalLoading(c *ui.Context) {
 	loading.Overlay(c, true, message)
 }
 
-func (a *app) restoringView(c *ui.Context) {
+func (a *App) restoringView(c *ui.Context) {
 	ui.Column(c).Fill().Center().Gap(12).Background(portalBG).TextColor(portalInk).Children(func() {
 		brandMark(c, 64)
 		ui.Text(c, "EMIS").FontSize(28).Bold().TextColor(portalCyan)
@@ -62,7 +63,7 @@ func (a *app) restoringView(c *ui.Context) {
 	})
 }
 
-func (a *app) loginView(c *ui.Context) {
+func (a *App) loginView(c *ui.Context) {
 	width, _ := c.Size()
 	if width < 860 {
 		ui.Column(c).Fill().Background(ui.Hex("#ffffff")).Padding(30, 24).Children(func() {
@@ -83,7 +84,7 @@ func (a *app) loginView(c *ui.Context) {
 	})
 }
 
-func (a *app) loginIntro(c *ui.Context) {
+func (a *App) loginIntro(c *ui.Context) {
 	ui.Column(c).Grow(.9).Basis(420).MinWidth(420).FillHeight().Padding(42, 56).Background(loginNavy).TextColor(ui.Hex("#ffffff")).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 			brandMark(c, 32)
@@ -105,7 +106,7 @@ func (a *app) loginIntro(c *ui.Context) {
 	})
 }
 
-func (a *app) loginForm(c *ui.Context) {
+func (a *App) loginForm(c *ui.Context) {
 	ui.Column(c).FillWidth().MaxWidth(390).Gap(9).TextColor(loginInk).Children(func() {
 		ui.Text(c, "WELCOME BACK").FontSize(10).Bold().TextColor(loginPrimary)
 		ui.Text(c, "登录认证平台").FontSize(28).Bold().Margin(6, 0, 0, 0)
@@ -137,7 +138,7 @@ func loginField(input ui.Element) ui.Element {
 	return input.FillWidth().Height(44).Radius(6).Background(loginSoft).Border(1, loginLine).TextColor(loginInk)
 }
 
-func (a *app) sliderView(c *ui.Context) {
+func (a *App) sliderView(c *ui.Context) {
 	const trackWidth, trackHeight, thumbSize = float32(visual.LoginFormWidth), float32(visual.ControlHeight), float32(visual.ControlHeight)
 	maxX := trackWidth - thumbSize
 	ui.Text(c, "安全验证").FontSize(12).Bold().Margin(5, 0, 0, 0)
@@ -180,30 +181,32 @@ func (a *app) sliderView(c *ui.Context) {
 	})
 }
 
-func (a *app) clock() time.Time {
+func (a *App) clock() time.Time {
 	if a.now != nil {
 		return a.now()
 	}
 	return time.Now()
 }
 
-func (a *app) workbenchView(c *ui.Context) {
-	ui.Column(c).Fill().Background(portalBG).TextColor(portalInk).Children(func() {
-		ui.Row(c).FillWidth().Height(visual.PortalHeaderHeight).Padding(0, 42).AlignItems(ui.Center).Justify(ui.SpaceBetween).BorderWidth(0, 0, 1, 0).BorderColor(portalLine).Background(portalHeader).Children(func() {
+func (a *App) workbenchView(c *ui.Context) {
+	// 原生 GPU 背景（深/浅两套随主题切换，见 workbench_background.go）：
+	// Draw 画在根背景之上、子元素之下，navbar/蜂窝/菜单栏不受影响。
+	ui.Column(c).Fill().Background(portalBG).TextColor(portalInk).
+		Draw(a.drawWorkbenchBackground(c.Preferences().ReduceMotion)).Children(func() {
+		ui.Row(c).FillWidth().Height(visual.PortalHeaderHeight).Padding(0, 28).AlignItems(ui.Center).Justify(ui.SpaceBetween).BorderWidth(0, 0, 1, 0).BorderColor(portalLine).Background(portalHeader).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(9).Children(func() {
-				brandMark(c, 34)
-				ui.Column(c).Gap(2).Children(func() {
-					ui.Text(c, "EMIS").FontSize(15).Bold().TextColor(portalCyan)
+				brandMark(c, 28)
+				ui.Column(c).Gap(1).Children(func() {
+					ui.Text(c, "EMIS").FontSize(14).Bold().TextColor(portalCyan)
 					ui.Text(c, "主身份认证平台").FontSize(10).TextColor(portalMuted)
 				})
 			})
-			ui.Row(c).AlignItems(ui.Center).Gap(18).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
 				ui.Text(c, a.clock().Format("2006-01-02 15:04")).FontSize(11).TextColor(portalMuted)
-				ui.Text(c, "● 认证服务在线").FontSize(11).TextColor(portalCyan)
-				a.themeToggle(c)
+				a.platformStatusView(c)
 				a.notificationCenter(c)
-				account := ui.Button(c.Key("account-button"), "").Label("账户菜单").Children(func() {
-					ui.Text(c, accountInitial(a.user)).FontSize(11).Bold().TextColor(portalBG).Size(26, 26).Center().Radius(13).Background(portalCyan)
+				account := ui.Button(c.Key("account-button"), "").Label("账户菜单").Height(32).Padding(0, 10).Children(func() {
+					accountAvatar(c, accountInitial(a.user), 24, 11)
 					ui.Text(c, a.user.RealName+"  ▾").FontSize(12)
 				})
 				if account.Clicked() {
@@ -241,14 +244,27 @@ func (a *app) workbenchView(c *ui.Context) {
 	a.accountDialogs(c)
 }
 
-func (a *app) notificationCenter(c *ui.Context) {
+// platformStatusView 顶栏认证服务在线指示：只显示 Wi-Fi 图标，在线绿色、
+// 离线红色；状态由 startPlatformHealthWatch 探活 /healthz 驱动，不写死。
+// Label 保留无障碍语义，界面不显示文字。
+func (a *App) platformStatusView(c *ui.Context) {
+	label, color := "认证服务离线", ui.Hex("#e5484d")
+	if a.platformOnline {
+		label, color = "认证服务在线", ui.Hex("#2fbf71")
+	}
+	ui.Row(c).Label(label).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, icons.Must(icons.Wifi)).Size(16, 16).TextColor(color)
+	})
+}
+
+func (a *App) notificationCenter(c *ui.Context) {
 	label := "消息中心"
 	if a.notificationPage.UnreadTotal > 0 {
 		label = fmt.Sprintf("消息中心，%d 条未读", a.notificationPage.UnreadTotal)
 	}
-	bell := ui.Button(c.Key("notification-button"), "").Label(label).Size(36, 36)
+	bell := ui.Button(c.Key("notification-button"), "").Label(label).Size(32, 32).Padding(0).Center()
 	bell.Children(func() {
-		ui.Icon(c, icons.Must(icons.Bell)).Size(17, 17)
+		ui.Icon(c, icons.Must(icons.Bell)).Size(16, 16)
 	})
 	if bell.Clicked() {
 		a.toggleNotifications()
@@ -320,7 +336,7 @@ func (a *app) notificationCenter(c *ui.Context) {
 	})
 }
 
-func (a *app) notificationRow(c *ui.Context, notification api.Notification) {
+func (a *App) notificationRow(c *ui.Context, notification api.Notification) {
 	label := notificationCategoryLabel(notification.Category)
 	button := ui.Button(c.Key(fmt.Sprintf("notification-%d", notification.ID)), "").Label(label + "：" + notification.Title).FillWidth().Children(func() {
 		ui.Column(c).FillWidth().Gap(3).Children(func() {
@@ -385,14 +401,26 @@ func accountInitial(user api.User) string {
 	return string(chars[len(chars)-1])
 }
 
-func (a *app) accountMenu(c *ui.Context) {
+// accountAvatar 圆形头像：portalCyan 圆底 + portalBG 粗体首字，
+// navbar（24）与账户菜单（34）共用。
+func accountAvatar(c *ui.Context, initial string, size, fontSize float32) {
+	// Center() 只对齐子元素，Text 本身的字形按左上排版，
+	// 故用 Row 容器承载圆底并把首字居中。
+	ui.Row(c).Size(size, size).Shrink(0).Center().Radius(size / 2).Background(portalCyan).Children(func() {
+		ui.Text(c, initial).FontSize(fontSize).Bold().TextColor(portalBG)
+	})
+}
+
+func (a *App) accountMenu(c *ui.Context) {
 	ui.Column(c).Width(240).Gap(10).Padding(6).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, accountInitial(a.user)).Bold().TextColor(portalBG).Size(34, 34).Center().Radius(17).Background(portalCyan)
+		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+			accountAvatar(c, accountInitial(a.user), 34, 14)
 			ui.Column(c).Gap(2).Children(func() {
 				ui.Text(c, a.user.RealName).Bold()
 				ui.Text(c, a.user.EmployeeNo).FontSize(11).TextColor(portalMuted)
 			})
+			ui.Spacer(c)
+			a.themeSwitch(c)
 		})
 		ui.Divider(c)
 		if ui.Button(c, "修改个人信息").FillWidth().Clicked() {
@@ -408,7 +436,7 @@ func (a *app) accountMenu(c *ui.Context) {
 	})
 }
 
-func (a *app) accountDialogs(c *ui.Context) {
+func (a *App) accountDialogs(c *ui.Context) {
 	ui.Modal(c, &a.profileOpen, func() {
 		ui.Column(c).Width(460).Gap(12).Children(func() {
 			ui.Text(c, "修改个人信息").FontSize(20).Bold()
@@ -447,32 +475,31 @@ func (a *app) accountDialogs(c *ui.Context) {
 	})
 }
 
-func (a *app) accountDialogMessage(c *ui.Context) {
+func (a *App) accountDialogMessage(c *ui.Context) {
 	if a.accountMessage != "" {
 		ui.Text(c, a.accountMessage).FontSize(12).TextColor(loginDanger)
 	}
 }
 
-func (a *app) portalMenuBar(c *ui.Context) {
-	ui.Row(c).FillWidth().Padding(14, 42).Gap(28).Wrap().Justify(ui.Center).BorderWidth(1, 0, 0, 0).BorderColor(portalLine).Children(func() {
+func (a *App) portalMenuBar(c *ui.Context) {
+	ui.Row(c).FillWidth().Padding(8, 24).Gap(16).Wrap().AlignItems(ui.Center).Justify(ui.Start).BorderWidth(1, 0, 0, 0).BorderColor(portalLine).Children(func() {
 		for groupIndex, group := range a.menuGroups {
 			groupValue := group
 			accent := projectAccents[groupIndex%len(projectAccents)]
-			ui.Column(c.Key("menu-group-" + group.Key)).Gap(8).Shrink(0).Children(func() {
-				ui.Text(c, "—  "+groupValue.Name).FontSize(10).TextColor(portalMuted)
-				ui.Row(c).Gap(8).Wrap().Children(func() {
-					for _, menu := range groupValue.Items {
-						menuValue := menu
-						button := ui.Button(c.Key(fmt.Sprintf("menu-%d", menu.ID)), "").Label(menu.Name).Height(38).Shrink(0).Border(1, portalLine).TextColor(accent)
-						button.OnClick(func() { a.openPlatformMenu(menuValue) })
-						button.Children(func() {
-							ui.Row(c).Fill().AlignItems(ui.Center).Gap(6).Padding(0, 10).Children(func() {
-								ui.Icon(c, icons.ForMenu(menuValue.Path, menuValue.Icon)).Size(16, 16).TextColor(accent)
-								ui.Text(c, menuValue.Name).FontSize(12).TextColor(accent).NoWrap()
-							})
+			ui.Row(c.Key("menu-group-" + group.Key)).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+				ui.Text(c, groupValue.Name).FontSize(11).TextColor(portalMuted)
+				for _, menu := range groupValue.Items {
+					menuValue := menu
+					menuValue.GroupKey, menuValue.GroupName = groupValue.Key, groupValue.Name
+					button := ui.Button(c.Key(fmt.Sprintf("menu-%d", menu.ID)), "").Label(menu.Name).Height(32).Shrink(0).Border(1, portalLine).TextColor(accent)
+					button.OnClick(func() { a.openPlatformMenu(menuValue) })
+					button.Children(func() {
+						ui.Row(c).Fill().AlignItems(ui.Center).Gap(4).Padding(0, 8).Children(func() {
+							ui.Icon(c, icons.ForMenu(menuValue.Path, menuValue.Icon)).Size(14, 14).TextColor(accent)
+							ui.Text(c, menuValue.Name).FontSize(12).TextColor(accent).NoWrap()
 						})
-					}
-				})
+					})
+				}
 			})
 		}
 	})
@@ -507,7 +534,7 @@ func projectSlots(projects []api.Project, page int) []*api.Project {
 	return slots
 }
 
-func (a *app) projectGrid(c *ui.Context) {
+func (a *App) projectGrid(c *ui.Context) {
 	slots := projectSlots(a.projects, a.projectPage)
 	ui.Column(c).Gap(0).Children(func() {
 		ui.Row(c).Gap(visual.HexGap).Margin(0, 0, -visual.HexRowOverlap, (visual.HexWidth+visual.HexGap)/2).Children(func() {
@@ -529,7 +556,7 @@ func hexagonPath(r ui.Rect) *ui.Path {
 		LineTo(r.X, r.Y+r.H*3/4).LineTo(r.X, r.Y+r.H/4).Close()
 }
 
-func (a *app) projectHex(c *ui.Context, project *api.Project, slot int) {
+func (a *App) projectHex(c *ui.Context, project *api.Project, slot int) {
 	accent := projectAccents[slot%len(projectAccents)]
 	key := fmt.Sprintf("placeholder-%d", slot)
 	label := ""
@@ -565,7 +592,7 @@ func projectLucideIcon(projects []api.Project, project api.Project) *ui.SVG {
 	return icons.Must(icons.LayoutGrid)
 }
 
-func (a *app) projectPagination(c *ui.Context, pages int) {
+func (a *App) projectPagination(c *ui.Context, pages int) {
 	ui.Row(c).Height(34).AlignItems(ui.Center).Gap(12).Children(func() {
 		if ui.Button(c, "‹").Label("上一页").Width(34).Disabled(a.projectPage == 0).Clicked() {
 			a.projectPage--

@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	_ "embed"
@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-//go:embed resources/emis-logo.png
+//go:embed assets/emis-logo.png
 var emisLogoPNG []byte
 
 var emisLogo = func() *ui.Bitmap {
