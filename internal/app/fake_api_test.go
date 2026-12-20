@@ -15,6 +15,10 @@ import (
 type fakeAPI struct {
 	login                        api.LoginData
 	me                           api.User
+	campuses                     []api.Campus
+	campusesErr                  error
+	projectsByCampus             map[int64][]api.Project
+	lastBoundCampusID            int64
 	projects                     []api.Project
 	menus                        []api.PortalMenuGroup
 	loginErr, meErr, projectsErr error
@@ -139,8 +143,15 @@ func (f *fakeAPI) Me(context.Context, string) (api.User, error) { return f.me, f
 func (f *fakeAPI) Projects(context.Context, string) ([]api.Project, error) {
 	return f.projects, f.projectsErr
 }
-func (f *fakeAPI) BoundProjects(context.Context, string) ([]api.Project, error) {
+func (f *fakeAPI) BoundProjects(_ context.Context, _ string, campusID int64) ([]api.Project, error) {
+	f.lastBoundCampusID = campusID
+	if projects, ok := f.projectsByCampus[campusID]; ok {
+		return projects, f.projectsErr
+	}
 	return f.projects, f.projectsErr
+}
+func (f *fakeAPI) Campuses(context.Context, string) ([]api.Campus, error) {
+	return f.campuses, f.campusesErr
 }
 func (f *fakeAPI) CreateProject(_ context.Context, _ string, project api.Project) (api.Project, error) {
 	f.projectCreateCalls++
@@ -564,6 +575,7 @@ type memoryPrefs struct {
 	username string
 	apiURL   string
 	theme    string
+	campusID int64
 }
 
 func (p *memoryPrefs) RememberedUsername() string           { return p.username }
@@ -572,6 +584,8 @@ func (p *memoryPrefs) APIURL() string                       { return p.apiURL }
 func (p *memoryPrefs) SetAPIURL(v string) error             { p.apiURL = v; return nil }
 func (p *memoryPrefs) ThemeMode() string                    { return p.theme }
 func (p *memoryPrefs) SetThemeMode(v string) error          { p.theme = v; return nil }
+func (p *memoryPrefs) CampusID() int64                      { return p.campusID }
+func (p *memoryPrefs) SetCampusID(v int64) error            { p.campusID = v; return nil }
 
 func eventually(t *testing.T, condition func() bool) {
 	t.Helper()

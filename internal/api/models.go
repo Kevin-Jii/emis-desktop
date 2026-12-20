@@ -25,6 +25,20 @@ type User struct {
 	HospitalName string   `json:"hospitalName"`
 	Roles        []string `json:"roles,omitempty"`
 	Permissions  []string `json:"permissions,omitempty"`
+	// CampusIDs 是用户院区归属（三级模型一期）；为空表示不受院区收窄，
+	// 兼容未上线院区归属的后端与存量用户。
+	CampusIDs       []int64 `json:"campusIds,omitempty"`
+	DefaultCampusID int64   `json:"defaultCampusId,omitempty"`
+}
+
+// Campus 是院区目录项（GET /api/v1/campuses），供工作台切换器与
+// 用户/菜单表单的院区选择使用。
+type Campus struct {
+	ID          int64  `json:"campusId"`
+	Code        string `json:"code"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Enabled     bool   `json:"enabled"`
 }
 
 // PortalMenuGroup 是服务端按当前用户权限过滤后的平台管理菜单分组。
@@ -142,6 +156,9 @@ type ProjectMenu struct {
 	Order        int    `json:"orderNum"`
 	Visible      string `json:"visible"`
 	Status       string `json:"status"`
+	// CampusIDs 是菜单适用院区集合；空集 = 全部院区适用（兼容存量菜单）。
+	// 不加 omitempty：保存时必须把空集显式发给后端，才能清除已有院区限定。
+	CampusIDs []int64 `json:"campusIds"`
 }
 
 type ProjectMenuPermissionBit struct {

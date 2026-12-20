@@ -197,7 +197,7 @@ func TestLoginAndAuthenticatedRequests(t *testing.T) {
 	if err != nil || len(projects) != 1 || projects[0].Name != "急诊系统" {
 		t.Fatalf("项目响应错误: %#v, %v", projects, err)
 	}
-	boundProjects, err := client.BoundProjects(context.Background(), login.AccessToken)
+	boundProjects, err := client.BoundProjects(context.Background(), login.AccessToken, 0)
 	if err != nil || len(boundProjects) != 1 || !sawBoundProjects {
 		t.Fatalf("绑定项目响应错误: %#v, %v, sawBound=%v", boundProjects, err, sawBoundProjects)
 	}

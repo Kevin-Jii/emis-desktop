@@ -64,6 +64,10 @@ func (c *Client) CreateProjectMenu(ctx context.Context, token string, projectID 
 	if projectID <= 0 {
 		return ProjectMenu{}, fmt.Errorf("项目 ID 无效")
 	}
+	// 适用院区空集必须显式发 []（全部院区适用），不能发 null。
+	if menu.CampusIDs == nil {
+		menu.CampusIDs = []int64{}
+	}
 	var result envelope[ProjectMenu]
 	err := c.request(ctx, http.MethodPost, fmt.Sprintf("api/v1/projects/%d/menus", projectID), token, menu, &result)
 	return result.Data, err
@@ -72,6 +76,10 @@ func (c *Client) CreateProjectMenu(ctx context.Context, token string, projectID 
 func (c *Client) UpdateProjectMenu(ctx context.Context, token string, projectID int64, menu ProjectMenu) error {
 	if projectID <= 0 || menu.ID <= 0 {
 		return fmt.Errorf("项目或菜单 ID 无效")
+	}
+	// 同 CreateProjectMenu：空集发 [] 才能清除已有院区限定。
+	if menu.CampusIDs == nil {
+		menu.CampusIDs = []int64{}
 	}
 	var result envelope[json.RawMessage]
 	return c.request(ctx, http.MethodPut, fmt.Sprintf("api/v1/projects/%d/menus/%d", projectID, menu.ID), token, menu, &result)

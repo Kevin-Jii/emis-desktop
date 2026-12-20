@@ -693,6 +693,7 @@ func (a *App) openUserForm(row map[string]any) {
 	a.userOriginalEmployeeNo = ""
 	a.userPhone, a.userEmail, a.userStatus, a.userPassword = "", "", "正常", ""
 	a.userRoleChecks = make([]bool, len(a.userOptions.Roles))
+	a.initUserCampusForm(row)
 	if row == nil {
 		return
 	}
@@ -752,6 +753,21 @@ func (a *App) submitUser() {
 		status = "1"
 	}
 	values := map[string]string{"projectId": strconv.FormatInt(a.userProjectID, 10), "employeeNo": employeeNo, "realName": realName, "deptId": strconv.FormatInt(deptID, 10), "roleIds": strings.Join(roleIDs, ","), "phonenumber": strings.TrimSpace(a.userPhone), "email": strings.TrimSpace(a.userEmail), "status": status, "password": a.userPassword}
+	if a.campusesLoaded {
+		// 院区目录已加载才带院区归属（逗号串与 roleIds 同口径）；
+		// 旧后端目录 404 时不带字段，绝不把已有归属清掉。
+		campusIDs, defaultCampusID, err := a.userCampusSelection()
+		if err != nil {
+			a.adminError = err.Error()
+			return
+		}
+		parts := make([]string, 0, len(campusIDs))
+		for _, id := range campusIDs {
+			parts = append(parts, strconv.FormatInt(id, 10))
+		}
+		values["campusIds"] = strings.Join(parts, ",")
+		values["defaultCampusId"] = strconv.FormatInt(defaultCampusID, 10)
+	}
 	id, token, projectID := a.adminEditingID, a.token, a.userProjectID
 	a.adminLoadID++
 	mutationID, path := a.adminLoadID, a.activeMenu.Path

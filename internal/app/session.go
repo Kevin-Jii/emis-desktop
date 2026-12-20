@@ -47,6 +47,7 @@ func (a *App) clearRememberedCredentials() {
 // RestoreSession 启动时从安全存储恢复会话，无令牌时进登录页。
 func (a *App) RestoreSession() {
 	a.pending = true
+	savedCampusID := a.savedCampusID()
 	a.async(func() {
 		if saved := a.loadRememberedCredentials(); saved.Username != "" {
 			// 记住账号密码时一并记住 API 地址；偏好里已有地址时以偏好为准
@@ -74,7 +75,10 @@ func (a *App) RestoreSession() {
 			a.post(func() { a.showLogin(sessionError(err)) })
 			return
 		}
-		projects, err := a.api.BoundProjects(ctx, token)
+		// 院区目录尽力拉取：旧后端 404 时降级为无院区界面，不阻塞恢复会话。
+		campuses, campusesLoaded := a.fetchCampusDirectory(ctx, token)
+		currentCampusID := resolveCurrentCampus(user, savedCampusID)
+		projects, err := a.api.BoundProjects(ctx, token, currentCampusID)
 		if err != nil {
 			if errors.Is(err, api.ErrUnauthorized) {
 				_ = a.secrets.Delete(accessTokenKey)
@@ -94,7 +98,12 @@ func (a *App) RestoreSession() {
 			a.post(func() { a.showLogin(err.Error()) })
 			return
 		}
-		a.post(func() { a.showWorkbench(token, user, projects, menus) })
+		a.post(func() {
+			a.applyCampusDirectory(campuses, campusesLoaded)
+			a.currentCampusID = currentCampusID
+			a.campusSelection = a.campusOptionLabel(currentCampusID)
+			a.showWorkbench(token, user, projects, menus)
+		})
 	})
 }
 
@@ -125,6 +134,7 @@ func (a *App) submitLogin() {
 	a.pending = true
 	a.errorMessage = ""
 	username, password, remember := a.username, a.password, a.remember
+	savedCampusID := a.savedCampusID()
 	a.async(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
@@ -134,8 +144,14 @@ func (a *App) submitLogin() {
 		}
 		var projects []api.Project
 		var menus []api.PortalMenuGroup
+		var campuses []api.Campus
+		var campusesLoaded bool
+		currentCampusID := int64(0)
 		if err == nil {
-			projects, err = a.api.BoundProjects(ctx, login.AccessToken)
+			// 院区目录尽力拉取：旧后端 404 时降级，不阻塞登录。
+			campuses, campusesLoaded = a.fetchCampusDirectory(ctx, login.AccessToken)
+			currentCampusID = resolveCurrentCampus(login.User, savedCampusID)
+			projects, err = a.api.BoundProjects(ctx, login.AccessToken, currentCampusID)
 		}
 		if err == nil {
 			menus, err = a.api.PortalMenus(ctx, login.AccessToken)
@@ -170,7 +186,12 @@ func (a *App) submitLogin() {
 		} else {
 			a.clearRememberedCredentials()
 		}
-		a.post(func() { a.showWorkbench(login.AccessToken, login.User, projects, menus) })
+		a.post(func() {
+			a.applyCampusDirectory(campuses, campusesLoaded)
+			a.currentCampusID = currentCampusID
+			a.campusSelection = a.campusOptionLabel(currentCampusID)
+			a.showWorkbench(login.AccessToken, login.User, projects, menus)
+		})
 	})
 }
 
@@ -449,6 +470,8 @@ func (a *App) showLogin(message string) {
 		a.password = a.rememberedPassword
 	}
 	a.user, a.projects, a.menuGroups, a.activeMenu = api.User{}, nil, nil, api.PortalMenu{}
+	a.campuses, a.campusesLoaded, a.currentCampusID, a.campusSelection = nil, false, 0, ""
+	a.campusMenuOpen = false
 	a.accountMenuOpen, a.profileOpen, a.passwordOpen, a.notificationOpen = false, false, false, false
 	a.currentPassword, a.newPassword, a.confirmPassword = "", "", ""
 	a.errorMessage, a.accountMessage = message, ""

@@ -27,6 +27,11 @@ func (a *App) loadAdminResource(resource string) {
 		if err == nil && resource == "campuses" {
 			projects, err = a.api.Projects(ctx, token)
 		}
+		var campuses []api.Campus
+		var campusesLoaded bool
+		if err == nil && resource == "campuses" {
+			campuses, campusesLoaded = a.fetchCampusDirectory(ctx, token)
+		}
 		a.post(func() {
 			if loadID != a.adminLoadID || a.activeMenu.Path != pathForAdminResource(resource) {
 				return
@@ -43,6 +48,7 @@ func (a *App) loadAdminResource(resource string) {
 			a.adminRows, a.adminTotal = rows.Rows, rows.Total
 			if resource == "campuses" {
 				a.projects = projects
+				a.applyCampusDirectory(campuses, campusesLoaded)
 			}
 		})
 	})
@@ -79,6 +85,11 @@ func (a *App) loadUsersAdmin() {
 		if err == nil && selectedID > 0 {
 			options, err = a.api.UserAdminOptions(ctx, token, selectedID)
 		}
+		var campuses []api.Campus
+		var campusesLoaded bool
+		if err == nil {
+			campuses, campusesLoaded = a.fetchCampusDirectory(ctx, token)
+		}
 		a.post(func() {
 			if loadID != a.adminLoadID || a.activeMenu.Path != "/users" || (a.userProjectID > 0 && selectedID != a.userProjectID) {
 				return
@@ -92,6 +103,7 @@ func (a *App) loadUsersAdmin() {
 			for _, item := range resources {
 				a.adminResources[item.Key] = item
 			}
+			a.applyCampusDirectory(campuses, campusesLoaded)
 			a.projects, a.userProjectID, a.userOptions = projects, selectedID, options
 			a.userProjectSelection = a.projectLabel(selectedID)
 			a.adminRows, a.adminTotal = rows.Rows, rows.Total

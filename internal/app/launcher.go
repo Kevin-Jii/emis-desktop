@@ -10,8 +10,10 @@ import (
 )
 
 // projectLaunchURL 集中隔离现有业务系统的 URL Token 兼容策略。
+// campusID > 0 时透传当前院区 campus_id，业务系统据此建立院区上下文；
+// 为 0（无院区归属/旧后端）时不传，保持改造前跳板口径。
 // TODO: 服务端提供一次性 web-launch code 后，在此处替换长期 Token query。
-func projectLaunchURL(project api.Project, token string) (string, error) {
+func projectLaunchURL(project api.Project, token string, campusID int64) (string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(project.BaseURL))
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return "", fmt.Errorf("项目入口地址无效")
@@ -24,6 +26,9 @@ func projectLaunchURL(project api.Project, token string) (string, error) {
 	query.Set("project_id", strconv.FormatInt(project.ID, 10))
 	query.Set("systemid", project.SystemID)
 	query.Set("source", "emis-auth")
+	if campusID > 0 {
+		query.Set("campus_id", strconv.FormatInt(campusID, 10))
+	}
 	parsed.RawQuery = query.Encode()
 	return parsed.String(), nil
 }
@@ -37,6 +42,9 @@ func (a *App) launchPlatformPath(path, invalidMessage, openErrorPrefix string) {
 		} else {
 			query := parsed.Query()
 			query.Set("access_token", a.token)
+			if a.currentCampusID > 0 {
+				query.Set("campus_id", strconv.FormatInt(a.currentCampusID, 10))
+			}
 			parsed.RawQuery = query.Encode()
 			target = parsed.String()
 		}
@@ -53,7 +61,7 @@ func (a *App) launchPlatformPath(path, invalidMessage, openErrorPrefix string) {
 }
 
 func (a *App) launchProject(project api.Project) {
-	target, err := projectLaunchURL(project, a.token)
+	target, err := projectLaunchURL(project, a.token, a.currentCampusID)
 	if err != nil {
 		a.errorMessage = err.Error()
 		return

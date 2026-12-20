@@ -17,7 +17,7 @@ func (o *fakeOpener) OpenExternal(target string) error { o.target = target; retu
 
 func TestProjectLaunchURLPreservesExistingQuery(t *testing.T) {
 	project := api.Project{ID: 42, BaseURL: "https://business.example/app?locale=zh-CN", SystemID: "ER"}
-	target, err := projectLaunchURL(project, "opaque-token")
+	target, err := projectLaunchURL(project, "opaque-token", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestProjectLaunchURLRejectsUnsafeOrIncompleteInput(t *testing.T) {
 		{ID: 1, BaseURL: "javascript:alert(1)"},
 		{ID: 0, BaseURL: "https://business.example"},
 	} {
-		if _, err := projectLaunchURL(project, "token"); err == nil {
+		if _, err := projectLaunchURL(project, "token", 0); err == nil {
 			t.Fatalf("应拒绝 %#v", project)
 		}
 	}

@@ -122,6 +122,7 @@ func (a *App) userDialog(c *ui.Context) {
 						})
 					}
 				})
+				a.userCampusFields(c)
 				ui.Field(c, "手机号码", func() {
 					ui.TextInput(c.Key("user-phone"), &a.userPhone).FillWidth()
 				})

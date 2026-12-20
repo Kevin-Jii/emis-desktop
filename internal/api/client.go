@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -153,8 +154,23 @@ func (c *Client) Projects(ctx context.Context, token string) ([]Project, error) 
 }
 
 // BoundProjects 获取当前用户绑定的项目（工作台跳板口径，bound=1）。
-func (c *Client) BoundProjects(ctx context.Context, token string) ([]Project, error) {
-	return c.projects(ctx, token, "api/v1/projects?bound=1")
+// campusID > 0 时声明当前院区，只返回该院区绑定的项目；
+// 为 0 时不传参数，行为与院区改造前一致（无归属用户/旧后端兼容）。
+func (c *Client) BoundProjects(ctx context.Context, token string, campusID int64) ([]Project, error) {
+	path := "api/v1/projects?bound=1"
+	if campusID > 0 {
+		path += "&campusId=" + strconv.FormatInt(campusID, 10)
+	}
+	return c.projects(ctx, token, path)
+}
+
+// Campuses 获取院区目录（工作台切换器与表单院区选择用）。
+// 后端未上线一期时返回 404 错误，调用方应降级为无院区目录、
+// 不阻塞登录与现有界面。
+func (c *Client) Campuses(ctx context.Context, token string) ([]Campus, error) {
+	var result envelope[[]Campus]
+	err := c.request(ctx, http.MethodGet, "api/v1/campuses", token, nil, &result)
+	return result.Data, err
 }
 
 func (c *Client) projects(ctx context.Context, token, path string) ([]Project, error) {

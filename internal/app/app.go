@@ -29,7 +29,8 @@ type PlatformAPI interface {
 	Login(context.Context, string, string, string) (api.LoginData, error)
 	Me(context.Context, string) (api.User, error)
 	Projects(context.Context, string) ([]api.Project, error)
-	BoundProjects(context.Context, string) ([]api.Project, error)
+	BoundProjects(context.Context, string, int64) ([]api.Project, error)
+	Campuses(context.Context, string) ([]api.Campus, error)
 	CreateProject(context.Context, string, api.Project) (api.Project, error)
 	UpdateProject(context.Context, string, api.Project) error
 	DeleteProject(context.Context, string, int64) error
@@ -101,7 +102,7 @@ type SecretStore interface {
 	Delete(string) error
 }
 
-// Preferences 是本地偏好契约，只记工号、API 地址与主题。
+// Preferences 是本地偏好契约，只记工号、API 地址、主题与当前院区。
 type Preferences interface {
 	RememberedUsername() string
 	SetRememberedUsername(string) error
@@ -109,6 +110,8 @@ type Preferences interface {
 	SetAPIURL(string) error
 	ThemeMode() string
 	SetThemeMode(string) error
+	CampusID() int64
+	SetCampusID(int64) error
 }
 
 // ExternalOpener 用系统浏览器打开业务项目入口。
@@ -155,6 +158,11 @@ type App struct {
 	user                                api.User
 	projects                            []api.Project
 	menuGroups                          []api.PortalMenuGroup
+	campuses                            []api.Campus
+	campusesLoaded                      bool
+	currentCampusID                     int64
+	campusSelection                     string
+	campusLoadID                        uint64
 	projectPage                         int
 	activeMenu                          api.PortalMenu
 	adminResources                      map[string]api.AdminResource
@@ -246,6 +254,16 @@ type App struct {
 	campusEnabled                       bool
 	campusProjectIDs                    map[int64]bool
 	campusProjectChecks                 []bool
+	campusMenuOpen                      bool
+	campusMenuCampusID                  int64
+	campusMenuCampusName                string
+	campusMenuProjectID                 int64
+	campusMenuProjectSelection          string
+	campusMenuOptions                   api.ProjectMenuAdminOptions
+	campusMenuChecks                    []bool
+	campusMenuLoading                   bool
+	campusMenuError                     string
+	campusMenuGeneration                uint64
 	dictionaryResource                  string
 	dictionaryRows                      []map[string]any
 	dictionaryTotal                     int
@@ -279,6 +297,9 @@ type App struct {
 	userRealName                        string
 	userDepartment                      string
 	userRoleChecks                      []bool
+	userCampusChecks                    []bool
+	userUnknownCampusIDs                []int64
+	userDefaultCampus                   string
 	userPhone                           string
 	userEmail                           string
 	userStatus                          string
@@ -435,6 +456,10 @@ type App struct {
 	menuError                           string
 	menuGeneration                      uint64
 	menuCollapsed                       map[int64]bool
+	menuCampusChecks                    []bool
+	menuUnknownCampusIDs                []int64
+	menuCampusFilter                    string
+	menuCampusFilterID                  int64
 
 	accountMenuOpen bool
 	profileOpen     bool

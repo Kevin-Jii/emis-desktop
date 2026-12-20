@@ -228,6 +228,7 @@ func (a *App) workbenchView(c *ui.Context) {
 				})
 			})
 			ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
+				a.campusSwitcher(c)
 				ui.Text(c, a.clock().Format("2006-01-02 15:04")).FontSize(11).TextColor(portalMuted)
 				a.platformStatusView(c)
 				a.notificationCenter(c)

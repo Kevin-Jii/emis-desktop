@@ -95,6 +95,7 @@ func (a *App) adminResourceView(c *ui.Context, resource string) {
 	})
 	a.configDialog(c)
 	a.campusDialog(c)
+	a.campusMenuConfigDialog(c)
 	a.deleteConfirmDialog(c)
 	if a.adminLoading {
 		loading.Inline(c, "正在加载管理数据…")
@@ -229,8 +230,11 @@ func (a *App) campusRows(c *ui.Context, rows []map[string]any, permission api.Ad
 					status = "启用"
 				}
 				ui.Text(c, status).Width(150)
-				ui.Row(c).Width(180).Gap(6).Children(func() {
+				ui.Row(c).Width(270).Gap(6).Children(func() {
 					id := adminInt64(value["campus_id"])
+					if permission.Permissions.Update && ui.Button(c.Key(fmt.Sprintf("campus-menus-%d", id)), "菜单配置").Clicked() {
+						a.openCampusMenuConfig(value)
+					}
 					if permission.Permissions.Update && ui.Button(c.Key(fmt.Sprintf("campus-edit-%d", id)), "编辑").Clicked() {
 						a.openCampusForm(value)
 					}

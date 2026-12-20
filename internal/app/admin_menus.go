@@ -121,11 +121,13 @@ func (a *App) loadProjectMenusAdmin() {
 	a.async(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
+		campuses, campusesLoaded := a.fetchCampusDirectory(ctx, token)
 		options, err := a.api.ProjectMenuAdminOptions(ctx, token, projectID)
 		a.post(func() {
 			if generation != a.menuGeneration || path != a.activeMenu.Path || projectID != a.menuProjectID {
 				return
 			}
+			a.applyCampusDirectory(campuses, campusesLoaded)
 			a.menuLoading = false
 			if err != nil {
 				a.menuError = err.Error()
@@ -167,6 +169,7 @@ func (a *App) openProjectMenuForm(menu *api.ProjectMenu) {
 	a.menuName, a.menuParent, a.menuType = "", "无（根节点）", "C"
 	a.menuModule, a.menuAction, a.menuPath, a.menuComponent, a.menuIcon = "", "", "", "", ""
 	a.menuOrder, a.menuVisible, a.menuStatus, a.menuError = "0", "显示", "正常", ""
+	a.initMenuCampusForm(menu)
 	if menu == nil {
 		return
 	}
@@ -211,7 +214,7 @@ func (a *App) submitProjectMenu() {
 	if a.menuType == "F" {
 		action = strings.TrimSpace(a.menuAction)
 	}
-	menu := api.ProjectMenu{ID: a.menuEditingID, ProjectID: a.menuProjectID, ParentID: parentID, Name: name, MenuType: a.menuType, ModuleCode: module, CustomAction: action, Path: strings.TrimSpace(a.menuPath), Component: strings.TrimSpace(a.menuComponent), Icon: strings.TrimSpace(a.menuIcon), Order: order, Visible: "0", Status: "0"}
+	menu := api.ProjectMenu{ID: a.menuEditingID, ProjectID: a.menuProjectID, ParentID: parentID, Name: name, MenuType: a.menuType, ModuleCode: module, CustomAction: action, Path: strings.TrimSpace(a.menuPath), Component: strings.TrimSpace(a.menuComponent), Icon: strings.TrimSpace(a.menuIcon), Order: order, Visible: "0", Status: "0", CampusIDs: a.checkedCampusIDs(a.menuCampusChecks, a.menuUnknownCampusIDs)}
 	if a.menuVisible == "隐藏" {
 		menu.Visible = "1"
 	}

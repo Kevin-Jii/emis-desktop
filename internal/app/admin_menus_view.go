@@ -177,7 +177,23 @@ func (a *App) projectMenusAdminView(c *ui.Context) {
 		if ui.Button(c, "刷新").Disabled(a.menuLoading).Clicked() {
 			a.loadProjectMenusAdmin()
 		}
-		ui.Text(c, fmt.Sprintf("共 %d 个节点", len(a.menuOptions.Menus))).FontSize(11).TextColor(portalMuted)
+		if a.campusesLoaded && len(a.campuses) > 0 {
+			filterLabels := []string{"全部院区"}
+			for _, campus := range a.campuses {
+				filterLabels = append(filterLabels, campusLabel(campus))
+			}
+			if a.menuCampusFilter == "" {
+				a.menuCampusFilter = "全部院区"
+			}
+			ui.Select(c.Key("menu-campus-filter"), &a.menuCampusFilter, filterLabels).Label("适用院区筛选").Width(200)
+			a.menuCampusFilterID = 0
+			for _, campus := range a.campuses {
+				if campusLabel(campus) == a.menuCampusFilter {
+					a.menuCampusFilterID = campus.ID
+				}
+			}
+		}
+		ui.Text(c, fmt.Sprintf("共 %d 个节点", len(filterMenusForCampus(a.menuOptions.Menus, a.menuCampusFilterID)))).FontSize(11).TextColor(portalMuted)
 		ui.Spacer(c)
 		if a.menuOptions.Permissions.Create && a.menuProjectID > 0 && ui.PrimaryButton(c, "新增菜单").Clicked() {
 			a.openProjectMenuForm(nil)
@@ -200,14 +216,18 @@ func (a *App) projectMenusAdminView(c *ui.Context) {
 		ui.Column(c).Grow(1).Center().Children(func() { ui.Text(c, "暂无项目菜单").FontSize(18).Bold() })
 		return
 	}
-	hasChildren := projectMenuHasChildren(a.menuOptions.Menus)
+	visibleMenus := filterMenusForCampus(a.menuOptions.Menus, a.menuCampusFilterID)
+	hasChildren := projectMenuHasChildren(visibleMenus)
 	adminTable(c, "project-menus-scroll", func() {
 		styledTableRow(ui.Row(c).FillWidth().Padding(10, 12).Gap(12), false).Sticky().Top(0).Children(func() {
-			for _, value := range []string{"菜单名称", "类型", "模块", "路径", "状态", "操作"} {
-				ui.Text(c, value).Width(180).SingleLine().Bold().TextColor(portalCyan)
+			for _, column := range []struct {
+				label string
+				width float32
+			}{{"菜单名称", 180}, {"类型", 50}, {"模块", 110}, {"路径", 150}, {"适用院区", 170}, {"状态", 80}, {"操作", 140}} {
+				ui.Text(c, column.label).Width(column.width).SingleLine().Bold().TextColor(portalCyan)
 			}
 		})
-		for _, node := range projectMenuVisibleTree(a.menuOptions.Menus, a.menuCollapsed) {
+		for _, node := range projectMenuVisibleTree(visibleMenus, a.menuCollapsed) {
 			menu := node.Menu
 			indent := strings.Repeat("　", node.Depth)
 			if node.Depth > 0 {
@@ -227,9 +247,10 @@ func (a *App) projectMenusAdminView(c *ui.Context) {
 					ui.Text(c, indent+menu.Name).Grow(1).SingleLine()
 				})
 				ui.Text(c, projectMenuTypeName(menu.MenuType)).Width(50)
-				ui.Text(c, menu.ModuleCode).Width(130).SingleLine()
-				ui.Text(c, menu.Path).Width(180).SingleLine()
-				ui.Text(c, menu.Status+" / "+menu.Visible).Width(90)
+				ui.Text(c, menu.ModuleCode).Width(110).SingleLine()
+				ui.Text(c, menu.Path).Width(150).SingleLine()
+				ui.Text(c, a.menuCampusScopeLabel(menu)).Width(170).SingleLine()
+				ui.Text(c, menu.Status+" / "+menu.Visible).Width(80)
 				ui.Row(c).Gap(6).Children(func() {
 					if a.menuOptions.Permissions.Update && ui.Button(c.Key("menu-edit-"+strconv.FormatInt(menu.ID, 10)), "编辑").Clicked() {
 						a.openProjectMenuForm(&menu)
@@ -291,6 +312,7 @@ func (a *App) projectMenuDialog(c *ui.Context) {
 					ui.Field(c, "排序", func() {
 						ui.TextInput(c.Key("menu-order"), &a.menuOrder).Placeholder("数字越小越靠前，例如：10").FillWidth()
 					})
+					a.menuCampusField(c)
 					ui.Field(c, "可见性", func() {
 						ui.Select(c.Key("menu-visible"), &a.menuVisible, []string{"显示", "隐藏"}).FillWidth()
 					})
