@@ -205,7 +205,7 @@ func (a *App) rolesAdminView(c *ui.Context) {
 	roles := make([]api.RolePolicyRole, 0)
 	needle := strings.ToLower(strings.TrimSpace(a.adminSearch))
 	for _, role := range a.roleOptions.ManageableRoles {
-		if needle == "" || strings.Contains(strings.ToLower(role.Name+" "+role.Key+" "+role.DataScope), needle) {
+		if needle == "" || strings.Contains(strings.ToLower(role.Name+" "+role.Key+" "+role.DataScope+" "+a.campusScopeLabel(role.CampusIDs)), needle) {
 			roles = append(roles, role)
 		}
 	}
@@ -215,13 +215,14 @@ func (a *App) rolesAdminView(c *ui.Context) {
 	}
 	pageRoles, pages := paginateAdminRows(roles, a.adminPage, a.adminPageSize)
 	adminTable(c, "roles-table", func() {
-		a.adminRow(c, []string{"角色名称", "角色标识", "数据范围", "委托/有效期", "状态", "操作"}, true)
+		a.adminRow(c, []string{"角色名称", "角色标识", "数据范围", "适用院区", "委托/有效期", "状态", "操作"}, true)
 		for _, role := range pageRoles {
 			value := role
 			styledTableRow(ui.Row(c).FillWidth().Padding(10, 12).Gap(12), false).Children(func() {
 				ui.Text(c, value.Name).Width(180).SingleLine()
 				ui.Text(c, value.Key).Width(180).SingleLine()
 				ui.Text(c, roleDataScopeLabel(value.DataScope)).Width(180)
+				ui.Text(c, a.campusScopeLabel(value.CampusIDs)).Width(180).SingleLine()
 				validity := "长期有效"
 				if value.ValidFrom != "" || value.ValidUntil != "" {
 					validity = value.ValidFrom + " 至 " + value.ValidUntil
@@ -319,6 +320,7 @@ func (a *App) roleDialog(c *ui.Context) {
 						ui.Field(c, "备注", func() {
 							ui.TextInput(c.Key("role-remark"), &a.roleRemark).FillWidth()
 						})
+						a.roleCampusField(c)
 					})
 					ui.Text(c, "菜单权限（勾选模块联动下级与全部可用权限位：查 / 增 / 改 / 删 / 导出 / 导入 / 审核）").FontSize(12).TextColor(portalMuted)
 					if len(menus) == 0 {
@@ -344,58 +346,122 @@ func (a *App) roleDialog(c *ui.Context) {
 										applyRoleMenuBitChange(menus, a.roleMenuSelected, a.roleMenuChecks, rowIndex)
 									}
 								}
+								if len(item.Option.Menu.CampusIDs) > 0 {
+									ui.Text(c, "适用："+a.campusScopeLabel(item.Option.Menu.CampusIDs)).FontSize(11).TextColor(portalMuted).SingleLine()
+								}
 							})
 						}
-						// 按一级模块分组折叠：一级模块行作面板头部，下级行进内容区。
+						// 按一级模块分组折叠：一级模块行作面板头部，下级行进内容区；
+						// 外层再按一级模块的适用院区分组（无限定归“全部院区”组，
+						// 默认多展开）。全部模块无院区限定时不加院区分组层，退化原样。
 						type menuGroup struct {
 							head int
 							rows []int
 						}
 						groups := []menuGroup{}
+						groupByHead := map[int]int{}
 						for index, node := range menus {
 							if node.Depth == 0 || len(groups) == 0 {
+								groupByHead[index] = len(groups)
 								groups = append(groups, menuGroup{head: index})
 							} else {
 								groups[len(groups)-1].rows = append(groups[len(groups)-1].rows, index)
 							}
 						}
-						ui.Column(c).Gap(6).Children(func() {
-							for _, group := range groups {
-								group := group
-								if len(group.rows) == 0 {
-									ui.Column(c).Padding(4, 34).Border(1, portalLine).Radius(5).Children(func() {
-										renderMenuRow(group.head)
-									})
-									continue
-								}
-								key := fmt.Sprintf("role-menu-group-%d", menus[group.head].Option.Menu.ID)
-								a.roleMenuCollapse.PanelWith(c, key, collapse.Options{Border: portalLine, ChevronColor: portalMuted}, func() {
+						renderMenuGroup := func(group menuGroup) {
+							if len(group.rows) == 0 {
+								ui.Column(c).Padding(4, 34).Border(1, portalLine).Radius(5).Children(func() {
 									renderMenuRow(group.head)
-								}, func() {
-									for _, rowIndex := range group.rows {
-										renderMenuRow(rowIndex)
-									}
 								})
+								return
 							}
+							key := fmt.Sprintf("role-menu-group-%d", menus[group.head].Option.Menu.ID)
+							a.roleMenuCollapse.PanelWith(c, key, collapse.Options{Border: portalLine, ChevronColor: portalMuted}, func() {
+								renderMenuRow(group.head)
+							}, func() {
+								for _, rowIndex := range group.rows {
+									renderMenuRow(rowIndex)
+								}
+							})
+						}
+						campusGroups := groupTreeRootsByCampus(menus, roleMenuDepth, func(node roleMenuNode) []int64 {
+							return node.Option.Menu.CampusIDs
 						})
+						if !campusGroupingNeeded(campusGroups) {
+							ui.Column(c).Gap(6).Children(func() {
+								for _, group := range groups {
+									renderMenuGroup(group)
+								}
+							})
+						} else {
+							if a.roleCampusCollapse == nil {
+								a.roleCampusCollapse = collapse.NewGroup(collapse.ModeMultiple, true)
+							}
+							ui.Column(c).Gap(6).Children(func() {
+								for _, campusGroup := range campusGroups {
+									campusGroup := campusGroup
+									header := "适用院区：" + a.campusScopeLabel(campusGroup.CampusIDs) + fmt.Sprintf("（%d 个模块）", len(campusGroup.Roots))
+									a.roleCampusCollapse.PanelWith(c, "role-menu-campus-"+campusGroup.Key, collapse.Options{Border: portalLine, ChevronColor: portalMuted}, func() {
+										ui.Text(c, header).FontSize(12).Bold().TextColor(portalCyan)
+									}, func() {
+										for _, root := range campusGroup.Roots {
+											if at, ok := groupByHead[root]; ok {
+												renderMenuGroup(groups[at])
+											}
+										}
+									})
+								}
+							})
+						}
 					}
 					if a.roleDataScope == "自定义部门" {
 						departmentStates := roleDepartmentNodeStates(departments, a.roleDepartmentChecks)
-						ui.Text(c, "部门范围（勾选部门联动下级）").FontSize(12).TextColor(portalMuted)
-						ui.Column(c).Gap(5).Padding(8, 10).Border(1, portalLine).Radius(5).Children(func() {
-							for index, node := range departments {
-								rowIndex, item := index, node
-								label := strings.Repeat("　", item.Depth) + item.Option.Department.Name
-								if !item.Option.Available {
-									label += "（仅路径可见）"
-								}
-								state := uiCheckState(departmentStates[rowIndex])
-								box := ui.CheckboxState(c.Key(fmt.Sprintf("role-department-%d", item.Option.Department.ID)), &state, label).Disabled(!item.Option.Available)
-								if box.Changed() {
-									setRoleDepartmentSubtree(departments, a.roleDepartmentChecks, rowIndex, state == ui.CheckOn)
-								}
+						ui.Text(c, "部门范围（勾选部门联动下级，按部门适用院区分组）").FontSize(12).TextColor(portalMuted)
+						renderDepartmentRow := func(rowIndex int) {
+							item := departments[rowIndex]
+							label := strings.Repeat("　", item.Depth) + item.Option.Department.Name
+							if len(item.Option.Department.CampusIDs) > 0 {
+								label += "（适用：" + a.campusScopeLabel(item.Option.Department.CampusIDs) + "）"
 							}
+							if !item.Option.Available {
+								label += "（仅路径可见）"
+							}
+							state := uiCheckState(departmentStates[rowIndex])
+							box := ui.CheckboxState(c.Key(fmt.Sprintf("role-department-%d", item.Option.Department.ID)), &state, label).Disabled(!item.Option.Available)
+							if box.Changed() {
+								setRoleDepartmentSubtree(departments, a.roleDepartmentChecks, rowIndex, state == ui.CheckOn)
+							}
+						}
+						campusGroups := groupTreeRootsByCampus(departments, roleDepartmentDepth, func(node roleDepartmentNode) []int64 {
+							return node.Option.Department.CampusIDs
 						})
+						if !campusGroupingNeeded(campusGroups) {
+							ui.Column(c).Gap(5).Padding(8, 10).Border(1, portalLine).Radius(5).Children(func() {
+								for index := range departments {
+									renderDepartmentRow(index)
+								}
+							})
+						} else {
+							if a.roleCampusCollapse == nil {
+								a.roleCampusCollapse = collapse.NewGroup(collapse.ModeMultiple, true)
+							}
+							ui.Column(c).Gap(6).Children(func() {
+								for _, campusGroup := range campusGroups {
+									campusGroup := campusGroup
+									header := "适用院区：" + a.campusScopeLabel(campusGroup.CampusIDs)
+									a.roleCampusCollapse.PanelWith(c, "role-department-campus-"+campusGroup.Key, collapse.Options{Border: portalLine, ChevronColor: portalMuted}, func() {
+										ui.Text(c, header).FontSize(12).Bold().TextColor(portalCyan)
+									}, func() {
+										for _, root := range campusGroup.Roots {
+											start, end := roleSubtreeRange(departments, root, roleDepartmentDepth)
+											for rowIndex := start; rowIndex < end; rowIndex++ {
+												renderDepartmentRow(rowIndex)
+											}
+										}
+									})
+								}
+							})
+						}
 					}
 				})
 			})
@@ -519,7 +585,7 @@ func (a *App) departmentsAdminView(c *ui.Context) {
 		return
 	}
 	adminTable(c, "departments-table", func() {
-		a.adminRow(c, []string{"部门层级", "排序", "状态", "操作"}, true)
+		a.adminRow(c, []string{"部门层级", "适用院区", "排序", "状态", "操作"}, true)
 		for _, node := range nodes {
 			value := node
 			styledTableRow(ui.Row(c).FillWidth().Padding(10, 12).Gap(12), false).Children(func() {
@@ -528,6 +594,7 @@ func (a *App) departmentsAdminView(c *ui.Context) {
 					prefix += "└ "
 				}
 				ui.Text(c, prefix+value.Department.Name).Width(180).SingleLine()
+				ui.Text(c, a.campusScopeLabel(value.Department.CampusIDs)).Width(180).SingleLine()
 				ui.Text(c, strconv.Itoa(value.Department.Order)).Width(180)
 				ui.Text(c, dictionaryStatusLabel(value.Department.Status)).Width(180)
 				ui.Row(c).Width(180).Gap(6).Children(func() {
@@ -535,7 +602,7 @@ func (a *App) departmentsAdminView(c *ui.Context) {
 						ui.Text(c, "仅路径可见").FontSize(11).TextColor(portalMuted)
 						return
 					}
-					row := map[string]any{"dept_id": value.Department.ID, "parent_id": value.Department.ParentID, "dept_name": value.Department.Name, "order_num": value.Department.Order, "status": value.Department.Status}
+					row := map[string]any{"dept_id": value.Department.ID, "parent_id": value.Department.ParentID, "dept_name": value.Department.Name, "order_num": value.Department.Order, "status": value.Department.Status, "campusIds": value.Department.CampusIDs}
 					if permission.Permissions.Update && ui.Button(c.Key(fmt.Sprintf("department-edit-%d", value.Department.ID)), "编辑").Clicked() {
 						a.openDepartmentForm(row)
 					}
@@ -577,6 +644,7 @@ func (a *App) departmentDialog(c *ui.Context) {
 				ui.Field(c, "状态", func() {
 					ui.Select(c.Key("department-status"), &a.departmentStatus, []string{"正常", "停用"}).FillWidth()
 				})
+				a.departmentCampusField(c)
 			})
 			if a.adminError != "" {
 				ui.Text(c, a.adminError).TextColor(loginDanger)

@@ -124,6 +124,9 @@ type DepartmentOption struct {
 	Name      string `json:"deptName"`
 	Order     int    `json:"orderNum"`
 	Status    string `json:"status"`
+	// CampusIDs 是部门适用院区集合（三级模型二期）；空集 = 全部院区通用，
+	// 兼容未上线二期的后端与存量部门。
+	CampusIDs []int64 `json:"campusIds"`
 }
 
 type RoleOption struct {
@@ -131,6 +134,8 @@ type RoleOption struct {
 	Name   string `json:"roleName"`
 	Key    string `json:"roleKey"`
 	Status string `json:"status"`
+	// CampusIDs 是角色适用院区集合；空集 = 全部院区通用。
+	CampusIDs []int64 `json:"campusIds"`
 }
 
 // ProjectMenuAdminOptions 是项目菜单管理页所需的完整菜单和服务端能力。
@@ -191,6 +196,9 @@ type RolePolicyRole struct {
 	ValidUntil   string `json:"validUntil"`
 	Status       string `json:"status"`
 	Remark       string `json:"remark"`
+	// CampusIDs 是角色适用院区集合（三级模型二期 role_campuses）；
+	// 空集 = 全部院区通用，session 按当前院区过滤角色时通用角色始终生效。
+	CampusIDs []int64 `json:"campusIds"`
 }
 
 type RoleMenu struct {
@@ -199,6 +207,9 @@ type RoleMenu struct {
 	Name     string `json:"menuName"`
 	MenuType string `json:"menuType"`
 	Order    int    `json:"orderNum"`
+	// CampusIDs 是菜单适用院区集合（一期 menu_campuses）；空集 = 全部院区适用。
+	// 角色授权树按此分组展示，旧后端未返回时全部归“全部院区”组。
+	CampusIDs []int64 `json:"campusIds"`
 }
 
 type RoleMenuOption struct {
@@ -223,6 +234,9 @@ type RolePolicyDetail struct {
 	Role          RolePolicyRole  `json:"role"`
 	MenuGrants    []RoleMenuGrant `json:"menuGrants"`
 	DepartmentIDs []int64         `json:"departmentIds"`
+	// CampusIDs 兼容后端把角色适用院区放在详情顶层返回的口径；
+	// role.campusIds 有值时以 role 内为准（见 openRoleForm）。
+	CampusIDs []int64 `json:"campusIds"`
 }
 
 type BusinessApplicationAdminOptions struct {

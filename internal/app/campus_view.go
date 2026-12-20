@@ -119,6 +119,36 @@ func (a *App) menuCampusField(c *ui.Context) {
 	}).Description("不勾选 = 全部院区适用；勾选后只在所选院区显示。")
 }
 
+// campusScopeField 是适用院区多选字段（角色/部门共用，二期）。
+// 目录未加载（旧后端）时不显示勾选，保存也不带 campusIds，不触碰已有集合；
+// 空选 = 全部院区通用。
+func (a *App) campusScopeField(c *ui.Context, keyPrefix string, checks []bool, unknown []int64, description string) {
+	if !a.campusesLoaded {
+		unknownCampusHint(c, unknown)
+		return
+	}
+	ui.Field(c, "适用院区", func() {
+		if len(a.campuses) == 0 {
+			ui.Text(c, "暂无院区，全部院区通用").TextColor(portalMuted)
+			return
+		}
+		a.campusCheckboxes(c, keyPrefix, checks)
+		unknownCampusHint(c, unknown)
+	}).Description(description)
+}
+
+// roleCampusField 是角色编辑表单的适用院区多选（空 = 全部院区通用）。
+func (a *App) roleCampusField(c *ui.Context) {
+	a.campusScopeField(c, "role-campus", a.roleCampusChecks, a.roleUnknownCampusIDs,
+		"不勾选 = 全部院区通用；勾选后该角色只在所选院区生效。")
+}
+
+// departmentCampusField 是部门编辑表单的适用院区多选（空 = 全部院区通用）。
+func (a *App) departmentCampusField(c *ui.Context) {
+	a.campusScopeField(c, "department-campus", a.departmentCampusChecks, a.departmentUnknownCampusIDs,
+		"不勾选 = 全部院区通用；勾选后该部门只适用于所选院区。")
+}
+
 // campusMenuConfigDialog 是院区配置里的菜单适用配置：选项目后勾选
 // 菜单是否适用该院区，保存逐个走菜单更新 campusIds。
 func (a *App) campusMenuConfigDialog(c *ui.Context) {

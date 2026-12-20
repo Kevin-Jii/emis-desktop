@@ -35,6 +35,12 @@ func (a *App) loadDepartmentsAdmin() {
 		if err == nil && selectedID > 0 {
 			options, err = a.api.DepartmentAdminOptions(ctx, token, selectedID)
 		}
+		var campuses []api.Campus
+		var campusesLoaded bool
+		if err == nil {
+			// 院区目录供部门适用院区多选与列表展示；失败降级不阻塞部门管理。
+			campuses, campusesLoaded = a.fetchCampusDirectory(ctx, token)
+		}
 		a.post(func() {
 			if loadID != a.adminLoadID || a.activeMenu.Path != "/departments" || (a.departmentProjectID > 0 && selectedID != a.departmentProjectID) {
 				return
@@ -44,15 +50,34 @@ func (a *App) loadDepartmentsAdmin() {
 				a.adminError = err.Error()
 				return
 			}
+			a.applyCampusDirectory(campuses, campusesLoaded)
 			a.adminResources = make(map[string]api.AdminResource, len(resources))
 			for _, item := range resources {
 				a.adminResources[item.Key] = item
 			}
+			options.Departments = mergeDepartmentCampusIDs(options.Departments, rows.Rows)
 			a.projects, a.departmentProjectID, a.departmentOptions = projects, selectedID, options
 			a.departmentProjectSelection = a.projectLabel(selectedID)
 			a.adminRows, a.adminTotal = rows.Rows, rows.Total
 		})
 	})
+}
+
+// mergeDepartmentCampusIDs 兼容部门适用院区只在管理行返回的口径：
+// options 未带 campusIds 时从行 campus_ids/campusIds 补齐，供列表与表单使用。
+func mergeDepartmentCampusIDs(departments []api.DepartmentOption, rows []map[string]any) []api.DepartmentOption {
+	byID := make(map[int64][]int64, len(rows))
+	for _, row := range rows {
+		if ids := adminIDList(row, "campus_ids", "campusIds"); len(ids) > 0 {
+			byID[adminInt64(row["dept_id"])] = ids
+		}
+	}
+	for index := range departments {
+		if len(departments[index].CampusIDs) == 0 {
+			departments[index].CampusIDs = byID[departments[index].ID]
+		}
+	}
+	return departments
 }
 
 func (a *App) selectDepartmentProject(id int64) {
@@ -97,6 +122,12 @@ func (a *App) loadRolesAdmin() {
 		if err == nil && selectedID > 0 {
 			options, err = a.api.RoleAdminOptions(ctx, token, selectedID)
 		}
+		var campuses []api.Campus
+		var campusesLoaded bool
+		if err == nil {
+			// 院区目录供角色适用院区多选、列表展示与授权树分组；失败降级。
+			campuses, campusesLoaded = a.fetchCampusDirectory(ctx, token)
+		}
 		a.post(func() {
 			if loadID != a.adminLoadID || a.activeMenu.Path != "/roles" || (a.roleProjectID > 0 && selectedID != a.roleProjectID) {
 				return
@@ -106,6 +137,7 @@ func (a *App) loadRolesAdmin() {
 				a.adminError = err.Error()
 				return
 			}
+			a.applyCampusDirectory(campuses, campusesLoaded)
 			a.adminResources = make(map[string]api.AdminResource, len(resources))
 			for _, item := range resources {
 				a.adminResources[item.Key] = item
@@ -500,6 +532,8 @@ func (a *App) resetRoleForm() {
 	a.roleName, a.roleKey, a.roleParent = "", "", ""
 	a.roleOriginalName = ""
 	a.roleMenuCollapse = collapse.NewGroup(collapse.ModeMultiple, true)
+	a.roleCampusCollapse = collapse.NewGroup(collapse.ModeMultiple, true)
+	a.initRoleCampusForm(nil)
 	a.roleCanDelegate, a.roleDataScope = false, "本部门"
 	now := a.roleFormNow()
 	a.roleValidFrom, a.roleValidFromUnlimited = now, true
@@ -546,6 +580,11 @@ func (a *App) openRoleForm(roleID int64) {
 			a.roleValidFrom, a.roleValidFromUnlimited = parseRoleValidTime(policy.Role.ValidFrom, a.roleFormNow())
 			a.roleValidUntil, a.roleValidUntilUnlimited = parseRoleValidTime(policy.Role.ValidUntil, a.roleFormNow())
 			a.roleStatus, a.roleRemark = dictionaryStatusLabel(policy.Role.Status), policy.Role.Remark
+			roleCampusIDs := policy.Role.CampusIDs
+			if len(roleCampusIDs) == 0 {
+				roleCampusIDs = policy.CampusIDs
+			}
+			a.initRoleCampusForm(roleCampusIDs)
 			for _, parent := range a.roleOptions.ParentRoles {
 				if parent.ID == policy.Role.ParentRoleID {
 					a.roleParent = roleParentLabel(parent)
@@ -658,6 +697,9 @@ func (a *App) submitRole() {
 		status = "1"
 	}
 	values := map[string]string{"projectId": strconv.FormatInt(a.roleProjectID, 10), "roleName": name, "roleKey": strings.TrimSpace(a.roleKey), "parentRoleId": strconv.FormatInt(parentID, 10), "canDelegate": strconv.FormatBool(a.roleCanDelegate), "dataScope": dataScope, "validFrom": formatRoleValidTime(a.roleValidFrom, a.roleValidFromUnlimited), "validUntil": formatRoleValidTime(a.roleValidUntil, a.roleValidUntilUnlimited), "status": status, "remark": strings.TrimSpace(a.roleRemark), "menuGrants": strings.Join(menuGrants, ","), "departmentIds": strings.Join(departmentIDs, ",")}
+	// 适用院区：目录已加载显式带 campusIds（空集 = 全部院区通用），
+	// 目录未加载不带键、不触碰已有集合（见 applyCampusIDsValue）。
+	a.applyCampusIDsValue(values, a.roleCampusChecks, a.roleUnknownCampusIDs)
 	id, token, projectID := a.adminEditingID, a.token, a.roleProjectID
 	a.adminLoadID++
 	mutationID, path := a.adminLoadID, a.activeMenu.Path
@@ -822,6 +864,7 @@ func (a *App) departmentDepth(id int64) int {
 func (a *App) openDepartmentForm(row map[string]any) {
 	a.departmentFormOpen, a.adminEditingID = true, 0
 	a.departmentName, a.departmentParent, a.departmentOrder, a.departmentStatus = "", "无（一级部门）", "0", "正常"
+	a.initDepartmentCampusForm(row)
 	if row == nil {
 		return
 	}
@@ -857,6 +900,8 @@ func (a *App) submitDepartment() {
 		status = "1"
 	}
 	values := map[string]string{"projectId": strconv.FormatInt(a.departmentProjectID, 10), "deptName": name, "parentId": strconv.FormatInt(parentID, 10), "orderNum": strconv.Itoa(order), "status": status}
+	// 适用院区口径同角色：显式空集清空为全部通用，未加载目录不触碰。
+	a.applyCampusIDsValue(values, a.departmentCampusChecks, a.departmentUnknownCampusIDs)
 	id, token, projectID := a.adminEditingID, a.token, a.departmentProjectID
 	a.adminLoadID++
 	mutationID, path := a.adminLoadID, a.activeMenu.Path

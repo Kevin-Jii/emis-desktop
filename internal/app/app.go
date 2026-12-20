@@ -413,6 +413,8 @@ type App struct {
 	departmentParent                    string
 	departmentOrder                     string
 	departmentStatus                    string
+	departmentCampusChecks              []bool
+	departmentUnknownCampusIDs          []int64
 	roleProjectID                       int64
 	roleProjectSelection                string
 	roleOptions                         api.RoleAdminOptions
@@ -433,6 +435,9 @@ type App struct {
 	roleMenuSelected                    []bool
 	roleMenuChecks                      [][]bool
 	roleDepartmentChecks                []bool
+	roleCampusChecks                    []bool
+	roleUnknownCampusIDs                []int64
+	roleCampusCollapse                  *collapse.Group
 	menuProjectID                       int64
 	menuProjectSelection                string
 	menuOptions                         api.ProjectMenuAdminOptions

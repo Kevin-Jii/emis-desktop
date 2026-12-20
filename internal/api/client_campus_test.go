@@ -102,3 +102,55 @@ func TestCampusesNotFoundOnOldBackend(t *testing.T) {
 		t.Fatalf("旧后端院区目录应返回 404 错误供降级: %v", err)
 	}
 }
+
+// 三级模型二期契约：角色/部门选项与角色策略返回 campusIds
+// （空集 = 全部院区通用），菜单树节点带适用院区供授权树分组。
+func TestCampusPhase2Contract(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/admin/roles/options":
+			io.WriteString(w, `{"code":200,"message":"success","data":{"manageableRoles":[{"roleId":11,"roleName":"总院护士","roleKey":"nurse-main","campusIds":[1]},{"roleId":12,"roleName":"通用角色","roleKey":"common","campusIds":[]}],"parentRoles":[],"menuTree":[{"menu":{"menuId":1,"menuName":"急诊","campusIds":[1,2]},"grantable":true,"availableMask":1,"children":[{"menu":{"menuId":2,"parentId":1,"menuName":"患者"},"grantable":true,"availableMask":1}]}],"departments":[{"department":{"deptId":6,"deptName":"东院急诊科","campusIds":[2]},"available":true}],"allowedDataScopes":["DEPARTMENT"],"permissions":{"read":true,"update":true}}}`)
+		case "/api/v1/admin/roles/11/policy":
+			io.WriteString(w, `{"code":200,"message":"success","data":{"role":{"roleId":11,"roleName":"总院护士","campusIds":[1]},"menuGrants":[],"departmentIds":[6],"campusIds":[1]}}`)
+		case "/api/v1/admin/departments/options":
+			io.WriteString(w, `{"code":200,"message":"success","data":{"departments":[{"deptId":6,"deptName":"东院急诊科","campusIds":[2]},{"deptId":7,"deptName":"通用科室"}],"permissions":{"read":true,"update":true}}}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			io.WriteString(w, `{"code":404,"message":"资源不存在"}`)
+		}
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	options, err := client.RoleAdminOptions(ctx, "token", 7)
+	if err != nil || len(options.ManageableRoles) != 2 {
+		t.Fatalf("角色选项解析错误: %#v %v", options, err)
+	}
+	if len(options.ManageableRoles[0].CampusIDs) != 1 || options.ManageableRoles[0].CampusIDs[0] != 1 {
+		t.Fatalf("角色适用院区解析错误: %#v", options.ManageableRoles[0])
+	}
+	if len(options.ManageableRoles[1].CampusIDs) != 0 {
+		t.Fatalf("通用角色应为空集: %#v", options.ManageableRoles[1])
+	}
+	if len(options.MenuTree) != 1 || len(options.MenuTree[0].Menu.CampusIDs) != 2 || len(options.MenuTree[0].Children[0].Menu.CampusIDs) != 0 {
+		t.Fatalf("菜单树适用院区解析错误: %#v", options.MenuTree)
+	}
+	if len(options.Departments) != 1 || len(options.Departments[0].Department.CampusIDs) != 1 {
+		t.Fatalf("角色部门范围适用院区解析错误: %#v", options.Departments)
+	}
+
+	policy, err := client.RolePolicy(ctx, "token", 7, 11)
+	if err != nil || len(policy.Role.CampusIDs) != 1 || len(policy.CampusIDs) != 1 {
+		t.Fatalf("角色策略适用院区解析错误: %#v %v", policy, err)
+	}
+
+	departments, err := client.DepartmentAdminOptions(ctx, "token", 7)
+	if err != nil || len(departments.Departments) != 2 || len(departments.Departments[0].CampusIDs) != 1 || len(departments.Departments[1].CampusIDs) != 0 {
+		t.Fatalf("部门选项适用院区解析错误: %#v %v", departments, err)
+	}
+}
