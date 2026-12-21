@@ -52,9 +52,9 @@ var hosts = map[string]*host{}
 var defaultAnim = ui.Animation{Duration: 220 * time.Millisecond, Ease: ui.EaseOut}
 
 var (
-	defaultPanelBG = ui.Hex("#12243c")
-	defaultBorder  = ui.Hex("#355273")
-	defaultScrim   = ui.RGBA(0, 0, 0, 0.45)
+	defaultPanelBG = ui.Hex("#ffffff")
+	defaultBorder  = ui.Hex("#e2e8f0")
+	defaultScrim   = ui.RGBA(15, 23, 42, 0.35)
 )
 
 // UsePalette 切换弹层的深色或浅色配色。
