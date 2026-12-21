@@ -449,6 +449,7 @@ type App struct {
 	menuIcon                            string
 	menuOrder                           string
 	menuVisible                         string
+	menuLayout                          string
 	menuStatus                          string
 	menuDeleteOpen                      bool
 	menuDeleteID                        int64

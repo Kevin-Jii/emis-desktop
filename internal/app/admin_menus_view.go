@@ -121,6 +121,32 @@ func projectMenuTypeCode(label string) string {
 	}
 }
 
+// projectMenuLayoutLabel 把布局编码转中文标签；空串/未知值（后端未返回
+// layout 的存量菜单）按标准页面展示。
+func projectMenuLayoutLabel(code string) string {
+	switch code {
+	case api.MenuLayoutFullscreen:
+		return "全屏页面"
+	case api.MenuLayoutBigscreen:
+		return "数据大屏"
+	default:
+		return "标准页面"
+	}
+}
+
+// projectMenuLayoutCode 把表单中文标签转布局编码，未识别时回落 standard，
+// 保证提交 payload 始终带合法 layout。
+func projectMenuLayoutCode(label string) string {
+	switch label {
+	case "全屏页面", api.MenuLayoutFullscreen:
+		return api.MenuLayoutFullscreen
+	case "数据大屏", api.MenuLayoutBigscreen:
+		return api.MenuLayoutBigscreen
+	default:
+		return api.MenuLayoutStandard
+	}
+}
+
 func projectMenuTypeName(code string) string {
 	switch code {
 	case "M":
@@ -223,7 +249,7 @@ func (a *App) projectMenusAdminView(c *ui.Context) {
 			for _, column := range []struct {
 				label string
 				width float32
-			}{{"菜单名称", 180}, {"类型", 50}, {"模块", 110}, {"路径", 150}, {"适用院区", 170}, {"状态", 80}, {"操作", 140}} {
+			}{{"菜单名称", 180}, {"类型", 50}, {"布局", 70}, {"模块", 110}, {"路径", 130}, {"适用院区", 140}, {"状态", 80}, {"操作", 140}} {
 				ui.Text(c, column.label).Width(column.width).SingleLine().Bold().TextColor(portalCyan)
 			}
 		})
@@ -247,9 +273,10 @@ func (a *App) projectMenusAdminView(c *ui.Context) {
 					ui.Text(c, indent+menu.Name).Grow(1).SingleLine()
 				})
 				ui.Text(c, projectMenuTypeName(menu.MenuType)).Width(50)
+				ui.Text(c, projectMenuLayoutLabel(menu.Layout)).Width(70).SingleLine()
 				ui.Text(c, menu.ModuleCode).Width(110).SingleLine()
-				ui.Text(c, menu.Path).Width(150).SingleLine()
-				ui.Text(c, a.menuCampusScopeLabel(menu)).Width(170).SingleLine()
+				ui.Text(c, menu.Path).Width(130).SingleLine()
+				ui.Text(c, a.menuCampusScopeLabel(menu)).Width(140).SingleLine()
 				ui.Text(c, menu.Status+" / "+menu.Visible).Width(80)
 				ui.Row(c).Gap(6).Children(func() {
 					if a.menuOptions.Permissions.Update && ui.Button(c.Key("menu-edit-"+strconv.FormatInt(menu.ID, 10)), "编辑").Clicked() {
@@ -292,6 +319,9 @@ func (a *App) projectMenuDialog(c *ui.Context) {
 					if code := projectMenuTypeCode(typeLabel); code != "" {
 						a.menuType = code
 					}
+					ui.Field(c, "页面布局", func() {
+						ui.Select(c.Key("menu-layout"), &a.menuLayout, []string{"标准页面", "全屏页面", "数据大屏"}).FillWidth()
+					}).Description("标准页面：带侧栏的常规页面；全屏页面：无侧栏，占满整个窗口；数据大屏：大屏展示模式。仅对菜单（C）页面生效，目录与按钮忽略。")
 					ui.Field(c, "模块编码", func() {
 						ui.TextInput(c.Key("menu-module"), &a.menuModule).Placeholder("例如：PATIENT").FillWidth()
 					})

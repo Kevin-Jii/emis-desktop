@@ -169,6 +169,7 @@ func (a *App) openProjectMenuForm(menu *api.ProjectMenu) {
 	a.menuName, a.menuParent, a.menuType = "", "无（根节点）", "C"
 	a.menuModule, a.menuAction, a.menuPath, a.menuComponent, a.menuIcon = "", "", "", "", ""
 	a.menuOrder, a.menuVisible, a.menuStatus, a.menuError = "0", "显示", "正常", ""
+	a.menuLayout = projectMenuLayoutLabel(api.MenuLayoutStandard)
 	a.initMenuCampusForm(menu)
 	if menu == nil {
 		return
@@ -176,6 +177,8 @@ func (a *App) openProjectMenuForm(menu *api.ProjectMenu) {
 	a.menuEditingID = menu.ID
 	a.menuName, a.menuType, a.menuModule, a.menuAction = menu.Name, menu.MenuType, menu.ModuleCode, menu.CustomAction
 	a.menuPath, a.menuComponent, a.menuIcon, a.menuOrder = menu.Path, menu.Component, menu.Icon, strconv.Itoa(menu.Order)
+	// 后端未返回 layout（空串/未知值）时回填标准页面。
+	a.menuLayout = projectMenuLayoutLabel(menu.Layout)
 	if menu.Visible == "1" {
 		a.menuVisible = "隐藏"
 	}
@@ -214,7 +217,7 @@ func (a *App) submitProjectMenu() {
 	if a.menuType == "F" {
 		action = strings.TrimSpace(a.menuAction)
 	}
-	menu := api.ProjectMenu{ID: a.menuEditingID, ProjectID: a.menuProjectID, ParentID: parentID, Name: name, MenuType: a.menuType, ModuleCode: module, CustomAction: action, Path: strings.TrimSpace(a.menuPath), Component: strings.TrimSpace(a.menuComponent), Icon: strings.TrimSpace(a.menuIcon), Order: order, Visible: "0", Status: "0", CampusIDs: a.checkedCampusIDs(a.menuCampusChecks, a.menuUnknownCampusIDs)}
+	menu := api.ProjectMenu{ID: a.menuEditingID, ProjectID: a.menuProjectID, ParentID: parentID, Name: name, MenuType: a.menuType, ModuleCode: module, CustomAction: action, Path: strings.TrimSpace(a.menuPath), Component: strings.TrimSpace(a.menuComponent), Icon: strings.TrimSpace(a.menuIcon), Order: order, Visible: "0", Status: "0", Layout: projectMenuLayoutCode(a.menuLayout), CampusIDs: a.checkedCampusIDs(a.menuCampusChecks, a.menuUnknownCampusIDs)}
 	if a.menuVisible == "隐藏" {
 		menu.Visible = "1"
 	}

@@ -146,6 +146,14 @@ type ProjectMenuAdminOptions struct {
 	StandardPermissionMask uint64                     `json:"standardPermissionMask"`
 }
 
+// 菜单页面布局取值（layout）：标准页面带侧栏、全屏页面无侧栏、数据大屏。
+// 后端未返回 layout（空串）时按 MenuLayoutStandard 处理。
+const (
+	MenuLayoutStandard   = "standard"
+	MenuLayoutFullscreen = "fullscreen"
+	MenuLayoutBigscreen  = "bigscreen"
+)
+
 type ProjectMenu struct {
 	ID           int64  `json:"menuId"`
 	ProjectID    int64  `json:"projectId"`
@@ -161,6 +169,10 @@ type ProjectMenu struct {
 	Order        int    `json:"orderNum"`
 	Visible      string `json:"visible"`
 	Status       string `json:"status"`
+	// Layout 是页面布局：standard 标准页面（带侧栏）/ fullscreen 全屏页面
+	// （无侧栏）/ bigscreen 数据大屏。不加 omitempty：增删改 payload 始终带
+	// layout；后端未返回时为空串，桌面端按 standard 展示与回填。
+	Layout string `json:"layout"`
 	// CampusIDs 是菜单适用院区集合；空集 = 全部院区适用（兼容存量菜单）。
 	// 不加 omitempty：保存时必须把空集显式发给后端，才能清除已有院区限定。
 	CampusIDs []int64 `json:"campusIds"`

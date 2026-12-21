@@ -12,6 +12,7 @@ import (
 )
 
 func TestLoginAndAuthenticatedRequests(t *testing.T) {
+	var menuCreateLayout, menuUpdateLayout string
 	var sawProjects, sawBoundProjects, sawProjectCreate, sawProjectUpdate, sawProjectDelete, sawMenus, sawProjectMenuOptions, sawProjectMenuCreate, sawProjectMenuUpdate, sawProjectMenuDelete, sawAppOptions, sawAppCreate, sawAppUpdate, sawAppDelete, sawAppCatalog, sawAppCopy, sawAppMenus, sawAppMenuCreate, sawAppMenuUpdate, sawAppMenuDelete, sawAppMenuReorder, sawAdminResources, sawAdminRows, sawUserOptions, sawDepartmentOptions, sawRoleOptions, sawRolePolicy, sawAdminCreate, sawAdminUpdate, sawAdminDelete, sawNotifications, sawRead, sawReadAll, sawProfile, sawPassword, sawLogout bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -51,17 +52,21 @@ func TestLoginAndAuthenticatedRequests(t *testing.T) {
 			_, _ = w.Write([]byte(`{"code":200,"message":"success","data":[{"groupKey":"assets","groupName":"平台资产","items":[{"menuId":9,"menuName":"项目管理","path":"/projects"}]}]}`))
 		case "/api/v1/projects/2/menus/options":
 			sawProjectMenuOptions = true
-			_, _ = w.Write([]byte(`{"code":200,"message":"success","data":{"menus":[{"menuId":11,"projectId":2,"parentId":0,"menuName":"急诊工作台","path":"workbench","menuType":"M","moduleCode":"ER_HOME","perms":"2:ER_HOME:0000","orderNum":3,"visible":"1","status":"1"}],"permissions":{"read":true,"create":true,"update":true,"delete":false},"standardPermissionBits":[{"key":"query","label":"查询","mask":1},{"key":"approve","label":"审核","mask":64}],"standardPermissionMask":127}}`))
+			_, _ = w.Write([]byte(`{"code":200,"message":"success","data":{"menus":[{"menuId":11,"projectId":2,"parentId":0,"menuName":"急诊工作台","path":"workbench","menuType":"M","moduleCode":"ER_HOME","perms":"2:ER_HOME:0000","orderNum":3,"visible":"1","status":"1","layout":"fullscreen"}],"permissions":{"read":true,"create":true,"update":true,"delete":false},"standardPermissionBits":[{"key":"query","label":"查询","mask":1},{"key":"approve","label":"审核","mask":64}],"standardPermissionMask":127}}`))
 		case "/api/v1/projects/2/menus":
 			if r.Method != http.MethodPost {
 				t.Fatalf("菜单创建方法错误: %s", r.Method)
 			}
 			sawProjectMenuCreate = true
-			_, _ = w.Write([]byte(`{"code":200,"message":"创建成功","data":{"menuId":12,"projectId":2,"menuName":"患者列表","menuType":"C"}}`))
+			body, _ := io.ReadAll(r.Body)
+			menuCreateLayout = string(body)
+			_, _ = w.Write([]byte(`{"code":200,"message":"创建成功","data":{"menuId":12,"projectId":2,"menuName":"患者列表","menuType":"C","layout":"standard"}}`))
 		case "/api/v1/projects/2/menus/12":
 			switch r.Method {
 			case http.MethodPut:
 				sawProjectMenuUpdate = true
+				body, _ := io.ReadAll(r.Body)
+				menuUpdateLayout = string(body)
 			case http.MethodDelete:
 				sawProjectMenuDelete = true
 			default:
@@ -219,18 +224,26 @@ func TestLoginAndAuthenticatedRequests(t *testing.T) {
 		t.Fatalf("菜单 URL 错误: %q, %v", resolved, err)
 	}
 	menuOptions, err := client.ProjectMenuAdminOptions(context.Background(), login.AccessToken, 2)
-	if err != nil || len(menuOptions.Menus) != 1 || menuOptions.Menus[0].Visible != "1" || menuOptions.Menus[0].Status != "1" || !menuOptions.Permissions.Create || menuOptions.Permissions.Delete || len(menuOptions.StandardPermissionBits) != 2 || menuOptions.StandardPermissionMask != 127 {
+	if err != nil || len(menuOptions.Menus) != 1 || menuOptions.Menus[0].Layout != MenuLayoutFullscreen || menuOptions.Menus[0].Visible != "1" || menuOptions.Menus[0].Status != "1" || !menuOptions.Permissions.Create || menuOptions.Permissions.Delete || len(menuOptions.StandardPermissionBits) != 2 || menuOptions.StandardPermissionMask != 127 {
 		t.Fatalf("项目菜单管理选项错误: %#v, %v", menuOptions, err)
 	}
 	createdMenu, err := client.CreateProjectMenu(context.Background(), login.AccessToken, 2, ProjectMenu{Name: "患者列表", MenuType: "C"})
 	if err != nil || createdMenu.ID != 12 {
 		t.Fatalf("创建项目菜单错误: %#v, %v", createdMenu, err)
 	}
+	// 未选布局时创建 payload 必须带 layout=standard（兼容后端默认值口径）。
+	if !strings.Contains(menuCreateLayout, `"layout":"standard"`) {
+		t.Fatalf("创建菜单 payload 未带默认布局: %s", menuCreateLayout)
+	}
+	createdMenu.Layout = MenuLayoutBigscreen
 	if err := client.UpdateProjectMenu(context.Background(), login.AccessToken, 2, createdMenu); err != nil {
 		t.Fatal(err)
 	}
 	if err := client.DeleteProjectMenu(context.Background(), login.AccessToken, 2, createdMenu.ID); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(menuUpdateLayout, `"layout":"bigscreen"`) {
+		t.Fatalf("更新菜单 payload 未带布局: %s", menuUpdateLayout)
 	}
 	appOptions, err := client.BusinessApplicationAdminOptions(context.Background(), login.AccessToken, 2)
 	if err != nil || len(appOptions.Applications) != 1 || appOptions.Applications[0].Version != 3 || !appOptions.Permissions.Create {

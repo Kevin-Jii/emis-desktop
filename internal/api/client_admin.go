@@ -68,6 +68,10 @@ func (c *Client) CreateProjectMenu(ctx context.Context, token string, projectID 
 	if menu.CampusIDs == nil {
 		menu.CampusIDs = []int64{}
 	}
+	// 布局未选时按标准页面提交，payload 始终带 layout。
+	if menu.Layout == "" {
+		menu.Layout = MenuLayoutStandard
+	}
 	var result envelope[ProjectMenu]
 	err := c.request(ctx, http.MethodPost, fmt.Sprintf("api/v1/projects/%d/menus", projectID), token, menu, &result)
 	return result.Data, err
@@ -80,6 +84,9 @@ func (c *Client) UpdateProjectMenu(ctx context.Context, token string, projectID 
 	// 同 CreateProjectMenu：空集发 [] 才能清除已有院区限定。
 	if menu.CampusIDs == nil {
 		menu.CampusIDs = []int64{}
+	}
+	if menu.Layout == "" {
+		menu.Layout = MenuLayoutStandard
 	}
 	var result envelope[json.RawMessage]
 	return c.request(ctx, http.MethodPut, fmt.Sprintf("api/v1/projects/%d/menus/%d", projectID, menu.ID), token, menu, &result)
